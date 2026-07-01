@@ -145,6 +145,7 @@ describe("installer scripts", () => {
   it("smoke-checks installs before pruning stale releases", async () => {
     const sourceInstaller = await readFile("scripts/install.sh", "utf8");
     const releaseInstaller = await readFile("scripts/install-release.sh", "utf8");
+    const packager = await readFile("scripts/package-release.sh", "utf8");
 
     for (const script of [sourceInstaller, releaseInstaller]) {
       expect(script).toContain(
@@ -158,6 +159,11 @@ describe("installer scripts", () => {
         script.indexOf('prune_releases "$release_dir"'),
       );
     }
+
+    expect(releaseInstaller).not.toContain('cp -R "$extracted_dir" "$staging_dir"');
+    expect(releaseInstaller).toContain("COPYFILE_DISABLE=1");
+    expect(packager).toContain("export COPYFILE_DISABLE=1");
+    expect(packager).toContain("--exclude='._*'");
   });
 
   it("offers to install missing prerequisites in dry-run mode", async () => {

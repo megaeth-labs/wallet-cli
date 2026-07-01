@@ -1,5 +1,7 @@
 #!/usr/bin/env sh
 set -eu
+COPYFILE_DISABLE=1
+export COPYFILE_DISABLE
 
 repo="${MEGA_WALLET_CLI_REPO:-megaeth-labs/wallet-cli}"
 asset_prefix="${MEGA_WALLET_CLI_ASSET_PREFIX:-mega-wallet-cli}"
@@ -301,20 +303,6 @@ install_release() {
     return
   fi
 
-  if ! tar -xzf "$archive_path" -C "$tmp_dir" >/dev/null 2>&1; then
-    rm -rf "$tmp_dir"
-    return
-  fi
-  extracted_dir="$tmp_dir/$asset_prefix-$version"
-  if [ ! -f "$extracted_dir/dist/index.js" ]; then
-    dist_entry="$(find "$tmp_dir" -type f -path '*/dist/index.js' | head -n 1)"
-    if [ -z "$dist_entry" ]; then
-      rm -rf "$tmp_dir"
-      return
-    fi
-    extracted_dir="$(dirname "$(dirname "$dist_entry")")"
-  fi
-
   release_root="$install_root/releases"
   release_dir="$release_root/$version"
   staging_dir="$release_root/.tmp-$version-$$"
@@ -324,15 +312,29 @@ install_release() {
     return
   }
   rm -rf "$staging_dir"
-  if ! cp -R "$extracted_dir" "$staging_dir"; then
+  mkdir -p "$staging_dir" || {
     rm -rf "$tmp_dir" "$staging_dir"
     return
+  }
+  if ! tar -xzf "$archive_path" -C "$staging_dir" >/dev/null 2>&1; then
+    rm -rf "$tmp_dir" "$staging_dir"
+    return
+  fi
+  extracted_dir="$staging_dir/$asset_prefix-$version"
+  if [ ! -f "$extracted_dir/dist/index.js" ]; then
+    dist_entry="$(find "$staging_dir" -type f -path '*/dist/index.js' | head -n 1)"
+    if [ -z "$dist_entry" ]; then
+      rm -rf "$tmp_dir" "$staging_dir"
+      return
+    fi
+    extracted_dir="$(dirname "$(dirname "$dist_entry")")"
   fi
   rm -rf "$release_dir"
-  if ! mv "$staging_dir" "$release_dir"; then
+  if ! mv "$extracted_dir" "$release_dir"; then
     rm -rf "$tmp_dir" "$staging_dir"
     return
   fi
+  rm -rf "$staging_dir"
 
   if [ -L "$install_root/current" ] || [ -f "$install_root/current" ]; then
     rm -f "$install_root/current"
@@ -523,14 +525,6 @@ actual_checksum="$(sha256_file "$archive_path")"
 [ "$expected_checksum" = "$actual_checksum" ] || error "checksum mismatch for $asset"
 info "Checksum verified"
 
-tar -xzf "$archive_path" -C "$tmp_dir"
-extracted_dir="$tmp_dir/$asset_prefix-$version"
-if [ ! -f "$extracted_dir/dist/index.js" ]; then
-  dist_entry="$(find "$tmp_dir" -type f -path '*/dist/index.js' | head -n 1)"
-  [ -n "$dist_entry" ] || error "release archive is missing dist/index.js"
-  extracted_dir="$(dirname "$(dirname "$dist_entry")")"
-fi
-
 release_root="$install_root/releases"
 release_dir="$release_root/$version"
 staging_dir="$release_root/.tmp-$version-$$"
@@ -538,9 +532,17 @@ previous_target="$(readlink "$install_root/current" 2>/dev/null || true)"
 
 mkdir -p "$release_root"
 rm -rf "$staging_dir"
-cp -R "$extracted_dir" "$staging_dir"
+mkdir -p "$staging_dir"
+tar -xzf "$archive_path" -C "$staging_dir"
+extracted_dir="$staging_dir/$asset_prefix-$version"
+if [ ! -f "$extracted_dir/dist/index.js" ]; then
+  dist_entry="$(find "$staging_dir" -type f -path '*/dist/index.js' | head -n 1)"
+  [ -n "$dist_entry" ] || error "release archive is missing dist/index.js"
+  extracted_dir="$(dirname "$(dirname "$dist_entry")")"
+fi
 rm -rf "$release_dir"
-mv "$staging_dir" "$release_dir"
+mv "$extracted_dir" "$release_dir"
+rm -rf "$staging_dir"
 
 if [ -L "$install_root/current" ] || [ -f "$install_root/current" ]; then
   rm -f "$install_root/current"

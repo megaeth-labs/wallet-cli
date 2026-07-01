@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export COPYFILE_DISABLE=1
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out_dir="$repo_root/artifacts"
@@ -121,10 +122,11 @@ chmod 0755 \
   "$release_dir/scripts/uninstall.sh"
 
 pnpm -C "$release_dir" install --prod --frozen-lockfile
+find "$release_dir" \( -name '._*' -o -name '.DS_Store' \) -exec rm -rf {} +
 
 mkdir -p "$out_dir"
 rm -f "$archive_path" "$checksum_path" "$installer_path" "$installer_checksum_path"
-tar -czf "$archive_path" -C "$tmp_dir" "$release_name"
+tar --exclude='._*' --exclude='.DS_Store' -czf "$archive_path" -C "$tmp_dir" "$release_name"
 cp "$repo_root/scripts/install-release.sh" "$installer_path"
 chmod 0755 "$installer_path"
 

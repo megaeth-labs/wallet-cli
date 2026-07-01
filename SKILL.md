@@ -319,6 +319,10 @@ Uninstalling or logging out does not revoke on-chain delegated keys; use
 For the full permission schema and examples, read
 [references/permissions.md](references/permissions.md).
 
+For protocol-specific contract addresses, calldata, and workflow recipes, use
+`megaeth-developer-skills`; use this skill for `mega moss` execution and
+delegated-key permission rules.
+
 ## Transfer Funds
 
 Native ETH:
