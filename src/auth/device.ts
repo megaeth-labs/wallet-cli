@@ -206,7 +206,7 @@ export class HttpDeviceAuthClient implements DeviceAuthClient {
     if (!response.ok) {
       if (path.endsWith("/start") && isUnavailableStatus(response.status)) {
         throw new CliError(
-          `device-code auth is not available from wallet API ${this.#walletApiUrl}; use loopback auth or update the wallet backend`,
+          `device-code auth is temporarily unavailable from wallet API ${this.#walletApiUrl}; use loopback auth or try again later`,
         );
       }
       const detail = extractErrorMessage(payload);
@@ -700,7 +700,7 @@ async function parseJsonResponse(
   } catch {
     if (path.endsWith("/start") && isUnavailableStatus(response.status)) {
       throw new CliError(
-        `device-code auth is not available from this wallet API; use loopback auth or update the wallet backend`,
+        "device-code auth is temporarily unavailable from this wallet API; use loopback auth or try again later",
       );
     }
 
@@ -709,7 +709,7 @@ async function parseJsonResponse(
 }
 
 function isUnavailableStatus(status: number): boolean {
-  return status === 404 || status === 405 || status === 501;
+  return [404, 405, 500, 501, 502, 503, 504].includes(status);
 }
 
 function isPkceError(message: string | undefined): boolean {

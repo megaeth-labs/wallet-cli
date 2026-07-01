@@ -58,6 +58,11 @@ const extraFeeTokensByNetwork: Partial<
       symbol: "USDT0",
       token: "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb",
     },
+    mega: {
+      decimals: 18,
+      symbol: "MEGA",
+      token: "0x28b7e77f82b25b95953825f1e3ea0e36c1c29861",
+    },
   },
   testnet: {
     tst: {

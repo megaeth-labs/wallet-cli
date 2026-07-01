@@ -152,7 +152,9 @@ amount in the selected fee token, defaulting to `1`. The CLI adds or merges
 matching fee spend capacity into `permissions.spend`; add explicit
 `--spend-limit` rows for workflow token/native movement. If either fee option is
 present and no `--spend-limit` is supplied, the CLI requests fee spend capacity
-but no workflow spend rows.
+but no workflow spend rows. Supported shorthand fee-token symbols are `ETH`,
+`USDM`, `USDT0`, and `MEGA` on mainnet, and `ETH`, `USDM`, and `TST` on
+testnet.
 
 Relay fees use delegated-key fee metadata plus relay/account enforcement, while
 workflow token/native movement uses `permissions.spend`. Future `execute` and

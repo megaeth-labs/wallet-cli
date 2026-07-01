@@ -31,7 +31,9 @@ For fee capacity with the shorthand flow, use `--fee-token <symbol>` and
 optional `--fee-limit <amount>` instead of a full file. The CLI sends those
 fields as explicit delegated-key fee metadata and adds or merges matching fee
 spend capacity into `permissions.spend`. The wallet UI user may still select a
-Gas Token for the approval transaction itself.
+Gas Token for the approval transaction itself. Supported shorthand fee-token
+symbols are `ETH`, `USDM`, `USDT0`, and `MEGA` on mainnet, and `ETH`, `USDM`,
+and `TST` on testnet.
 
 ## File Shape
 

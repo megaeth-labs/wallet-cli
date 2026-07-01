@@ -541,6 +541,29 @@ describe("loopback login", () => {
     ]);
   });
 
+  it("supports MEGA as a mainnet fee token", async () => {
+    const permissions = await resolveKeyPermissions({
+      now: new Date("2026-05-07T00:00:00.000Z"),
+      feeToken: "MEGA",
+      feeLimit: "2.5",
+      allowCalls: [
+        "0x3333333333333333333333333333333333333333:transfer(address,uint256)",
+      ],
+    });
+
+    expect(permissions.feeToken).toEqual({
+      limit: "2.5",
+      symbol: "MEGA",
+    });
+    expect(permissions.permissions.spend).toEqual([
+      {
+        limit: "2500000000000000000",
+        period: "week",
+        token: "0x28b7e77f82b25b95953825f1e3ea0e36c1c29861",
+      },
+    ]);
+  });
+
   it("merges fee-token spend into an existing matching token period", async () => {
     const permissions = await resolveKeyPermissions({
       now: new Date("2026-05-07T00:00:00.000Z"),

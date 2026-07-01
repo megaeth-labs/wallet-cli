@@ -505,7 +505,33 @@ describe("device auth helpers", () => {
         codeChallengeMethod: "S256",
         state: testState,
       }),
-    ).rejects.toThrow("device-code auth is not available");
+    ).rejects.toThrow("device-code auth is temporarily unavailable");
+  });
+
+  it("reports backend deployment failures as unavailable before polling", async () => {
+    const fetchImpl: typeof fetch = async () =>
+      new Response(JSON.stringify({ error: "Internal Server Error" }), {
+        status: 500,
+        headers: { "content-type": "application/json" },
+      });
+
+    const client = new HttpDeviceAuthClient(
+      "https://wallet-api.example",
+      fetchImpl,
+    );
+
+    await expect(
+      client.start({
+        operation: "login",
+        clientName: "mega-cli",
+        network: "mainnet",
+        codeChallenge: "challenge",
+        codeChallengeMethod: "S256",
+        state: testState,
+      }),
+    ).rejects.toThrow(
+      "device-code auth is temporarily unavailable from wallet API https://wallet-api.example",
+    );
   });
 
   it("maps invalid PKCE token responses to a security-check error", async () => {

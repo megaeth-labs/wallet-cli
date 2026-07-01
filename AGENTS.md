@@ -251,9 +251,11 @@ delegated-key fee token and limit in human fee-token units. The CLI adds or
 merges matching fee spend capacity into `permissions.spend`. If either fee
 option is present and no `--spend-limit` is supplied, the CLI requests fee spend
 capacity but no workflow spend capacity; add explicit spend rows for workflow
-token movement. Revoke should pass the stored key fee token to the
-wallet UI by default and support `--fee-token <symbol>` only as the relay
-payment token for that revoke transaction.
+token movement. Supported shorthand fee-token symbols are `ETH`, `USDM`,
+`USDT0`, and `MEGA` on mainnet, and `ETH`, `USDM`, and `TST` on testnet. Revoke
+should pass the stored key fee token to the wallet UI by default and support
+`--fee-token <symbol>` only as the relay payment token for that revoke
+transaction.
 
 ## Commands
 
