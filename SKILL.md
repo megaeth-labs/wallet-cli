@@ -1,5 +1,5 @@
 ---
-name: mega-wallet-cli
+name: moss-wallet-cli
 description: Use the MegaETH Wallet CLI to connect a MegaETH passkey wallet, create/manage scoped delegated session keys, inspect permissions, and use those keys for read-only calls, transfers, and relay-backed execution on MegaETH.
 ---
 

@@ -9,7 +9,7 @@ build=1
 dry_run=0
 with_skill=1
 skill_agent="all"
-force_skill=0
+force_skill=1
 assume_yes=0
 required_node_major=22
 package_manager="$(grep -E '"packageManager":' "$repo_root/package.json" | head -n 1 | sed -E 's/.*"packageManager":[[:space:]]*"([^"]+)".*/\1/')"
@@ -32,7 +32,8 @@ Options:
   --skip-build             Reuse existing dist/ instead of running pnpm install/build
   --no-skill               Skip installing the agent skill from SKILL.md
   --skill-agent AGENT      Skill target: codex, claude, hermes, openclaw, or all (default: all)
-  --force-skill            Replace existing installed skill when it differs
+  --force-skill            Replace existing installed skill when it differs (default)
+  --no-force-skill         Do not replace an existing installed skill
   -y, --yes                Install missing prerequisites without prompting
   --dry-run                Print actions without writing files or running builds
   -h, --help               Show this help
@@ -79,6 +80,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --force-skill)
       force_skill=1
+      shift
+      ;;
+    --no-force-skill)
+      force_skill=0
       shift
       ;;
     -y|--yes)

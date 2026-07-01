@@ -2,7 +2,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-skill_name="mega-wallet-cli"
+skill_name="moss-wallet-cli"
+stale_skill_names=("moss-wallet-cli" "mega-wallet-cli")
 agents="all"
 force=0
 dry_run=0
@@ -24,7 +25,7 @@ Options:
   --claude-home DIR         Claude home directory (default: $CLAUDE_HOME or ~/.claude)
   --hermes-home DIR         Hermes home directory (default: $HERMES_HOME or ~/.hermes)
   --openclaw-state-dir DIR  OpenClaw state directory (default: $OPENCLAW_STATE_DIR or ~/.openclaw)
-  --name NAME               Destination skill directory name (default: mega-wallet-cli)
+  --name NAME               Destination skill directory name (default: moss-wallet-cli)
   --force                   Replace an existing installed skill
   --dry-run                 Print actions without writing files
   -h, --help                Show this help
@@ -128,10 +129,36 @@ copy_skill_files() {
   fi
 }
 
+remove_stale_skill_dirs() {
+  agent="$1"
+  home_dir="$2"
+
+  for stale_name in "${stale_skill_names[@]}"; do
+    if [ "$stale_name" = "$skill_name" ]; then
+      continue
+    fi
+
+    stale_dest="$home_dir/skills/$stale_name"
+    if [ ! -e "$stale_dest" ] && [ ! -L "$stale_dest" ]; then
+      continue
+    fi
+
+    if [ "$dry_run" -eq 1 ]; then
+      echo "would remove stale $agent skill: $stale_dest"
+      continue
+    fi
+
+    rm -rf "$stale_dest"
+    echo "removed stale $agent skill: $stale_dest"
+  done
+}
+
 install_one() {
   agent="$1"
   home_dir="$2"
   dest="$home_dir/skills/$skill_name"
+
+  remove_stale_skill_dirs "$agent" "$home_dir"
 
   if [ "$dry_run" -eq 1 ]; then
     echo "would install $agent skill: $repo_root -> $dest"

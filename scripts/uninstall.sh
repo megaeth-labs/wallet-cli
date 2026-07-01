@@ -34,7 +34,8 @@ codex_home="${CODEX_HOME:-$HOME/.codex}"
 claude_home="${CLAUDE_HOME:-$HOME/.claude}"
 hermes_home="${HERMES_HOME:-$HOME/.hermes}"
 openclaw_state_dir="${OPENCLAW_STATE_DIR:-$HOME/.openclaw}"
-skill_name="mega-wallet-cli"
+skill_name="moss-wallet-cli"
+stale_skill_names=("moss-wallet-cli" "mega-wallet-cli")
 agents="all"
 remove_config=0
 force=0
@@ -56,7 +57,7 @@ Options:
   --claude-home DIR        Claude home directory (default: $CLAUDE_HOME or ~/.claude)
   --hermes-home DIR        Hermes home directory (default: $HERMES_HOME or ~/.hermes)
   --openclaw-state-dir DIR OpenClaw state directory (default: $OPENCLAW_STATE_DIR or ~/.openclaw)
-  --name NAME              Skill directory name (default: mega-wallet-cli)
+  --name NAME              Skill directory name (default: moss-wallet-cli)
   --config                 Also remove wallet CLI config/profile state
   --config-dir DIR         Config dir for --config (default matches the CLI's platform
                            config root, e.g. ~/Library/Application Support/megaeth/wallet-cli on macOS)
@@ -199,6 +200,13 @@ remove_skill() {
   home_dir="$2"
 
   remove_path "$home_dir/skills/$skill_name" "$agent skill"
+
+  for stale_name in "${stale_skill_names[@]}"; do
+    if [ "$stale_name" = "$skill_name" ]; then
+      continue
+    fi
+    remove_path "$home_dir/skills/$stale_name" "$agent stale skill"
+  done
 }
 
 remove_wrapper "mega"

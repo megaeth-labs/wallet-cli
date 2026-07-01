@@ -217,26 +217,26 @@ describe("installer scripts", () => {
     ]);
 
     const codexSkill = await readFile(
-      join(codexHome, "skills", "mega-wallet-cli", "SKILL.md"),
+      join(codexHome, "skills", "moss-wallet-cli", "SKILL.md"),
       "utf8",
     );
     const claudeSkill = await readFile(
-      join(claudeHome, "skills", "mega-wallet-cli", "SKILL.md"),
+      join(claudeHome, "skills", "moss-wallet-cli", "SKILL.md"),
       "utf8",
     );
     const hermesSkill = await readFile(
-      join(hermesHome, "skills", "mega-wallet-cli", "SKILL.md"),
+      join(hermesHome, "skills", "moss-wallet-cli", "SKILL.md"),
       "utf8",
     );
     const openclawSkill = await readFile(
-      join(openclawStateDir, "skills", "mega-wallet-cli", "SKILL.md"),
+      join(openclawStateDir, "skills", "moss-wallet-cli", "SKILL.md"),
       "utf8",
     );
     const codexPermissionsReference = await readFile(
       join(
         codexHome,
         "skills",
-        "mega-wallet-cli",
+        "moss-wallet-cli",
         "references",
         "permissions.md",
       ),
@@ -246,7 +246,7 @@ describe("installer scripts", () => {
       join(
         claudeHome,
         "skills",
-        "mega-wallet-cli",
+        "moss-wallet-cli",
         "references",
         "permissions.md",
       ),
@@ -259,6 +259,30 @@ describe("installer scripts", () => {
     expect(openclawSkill).toBe(codexSkill);
     expect(codexPermissionsReference).toContain("Permission Requests");
     expect(claudePermissionsReference).toBe(codexPermissionsReference);
+  });
+
+  it("removes legacy mega-wallet-cli skill directories while installing moss-wallet-cli", async () => {
+    const dir = await tempDir();
+    const codexHome = join(dir, "codex");
+    const legacySkill = join(codexHome, "skills", "mega-wallet-cli");
+
+    await mkdir(legacySkill, { recursive: true });
+    await writeFile(join(legacySkill, "SKILL.md"), "name: mega-wallet-cli\n");
+
+    const { stdout } = await execFileAsync("bash", [
+      "scripts/install-skill.sh",
+      "--agent",
+      "codex",
+      "--codex-home",
+      codexHome,
+      "--force",
+    ]);
+
+    expect(stdout).toContain("removed stale codex skill:");
+    await expect(readFile(join(legacySkill, "SKILL.md"), "utf8")).rejects.toThrow();
+    await expect(
+      readFile(join(codexHome, "skills", "moss-wallet-cli", "SKILL.md"), "utf8"),
+    ).resolves.toContain("name: moss-wallet-cli");
   });
 
   it("treats an unchanged installed skill as up to date", async () => {
@@ -311,9 +335,13 @@ describe("installer scripts", () => {
     expect(stdout).toContain("skip missing wrapper:");
     expect(stdout).toContain("skip missing install root:");
     expect(stdout).toContain("skip missing codex skill:");
+    expect(stdout).toContain("skip missing codex stale skill:");
     expect(stdout).toContain("skip missing claude skill:");
+    expect(stdout).toContain("skip missing claude stale skill:");
     expect(stdout).toContain("skip missing hermes skill:");
+    expect(stdout).toContain("skip missing hermes stale skill:");
     expect(stdout).toContain("skip missing openclaw skill:");
+    expect(stdout).toContain("skip missing openclaw stale skill:");
     expect(stdout).toContain("skip missing config:");
   });
 
