@@ -120,7 +120,8 @@ targeting non-canonical endpoints. Use `--network testnet` for the wallet
 testnet profile and chain config.
 
 Create-key defaults keep the approval simple: one-week expiry, a `100 USDM`
-workflow spend cap, and explicit `1 USDM` relay-fee metadata.
+workflow spend cap, and roughly `$1` of relay-fee capacity in the default fee
+token.
 The agent must provide call scope with `--allow-call <target:signature>`, copy a
 known-good key with `--from`, or pass a complete `--permissions
 ./permissions.json` file. Do not create workflow keys with implicit broad call
@@ -148,13 +149,16 @@ address `0x3232323232323232323232323232323232323232` or selector
 
 Use `--fee-token <symbol>` and optional `--fee-limit <amount>` on `create-key`
 to request explicit delegated-key relay-fee metadata. `--fee-limit` is a human
-amount in the selected fee token, defaulting to `1`. The CLI adds or merges
-matching fee spend capacity into `permissions.spend`; add explicit
-`--spend-limit` rows for workflow token/native movement. If either fee option is
-present and no `--spend-limit` is supplied, the CLI requests fee spend capacity
-but no workflow spend rows. Supported shorthand fee-token symbols are `ETH`,
-`USDM`, `USDT0`, and `MEGA` on mainnet, and `ETH`, `USDM`, and `TST` on
-testnet.
+amount in the selected fee token. If omitted, the CLI chooses an approximate
+`$1` fee-token buffer and adds or merges that fee spend capacity into
+`permissions.spend`; this default is fine for ordinary workflows. Set
+`--fee-limit` only when you have a specific reason to optimize, using roughly
+`$0.10` of the selected fee token per expected relay write transaction as a
+starting point. Add explicit `--spend-limit` rows for workflow token/native
+movement. If either fee option is present and no `--spend-limit` is supplied,
+the CLI requests fee spend capacity but no workflow spend rows. Supported
+shorthand fee-token symbols are `ETH`, `USDM`, `USDT0`, and `MEGA` on mainnet,
+and `ETH`, `USDM`, and `TST` on testnet.
 
 Relay fees use delegated-key fee metadata plus relay/account enforcement, while
 workflow token/native movement uses `permissions.spend`. Future `execute` and

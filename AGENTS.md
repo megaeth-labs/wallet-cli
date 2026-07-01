@@ -228,7 +228,8 @@ like "fees" is product shorthand over delegated-key fee metadata, not workflow
 spend authority.
 
 The create-key default keeps the visible approval simple: one-week expiry, a
-`100 USDM` workflow spend cap, and explicit `1 USDM` relay-fee metadata.
+`100 USDM` workflow spend cap, and roughly `$1` of relay-fee capacity in the
+default fee token.
 It must not silently request broad call authority. Require explicit call scopes
 from `--allow-call`, copied permissions from `--from`, or a full
 `--permissions` file. Do not create CLI write keys with omitted or empty
@@ -248,14 +249,15 @@ file for custom expiry or no-spend requests.
 
 `mega moss create-key --fee-token <symbol> --fee-limit <amount>` requests a
 delegated-key fee token and limit in human fee-token units. The CLI adds or
-merges matching fee spend capacity into `permissions.spend`. If either fee
-option is present and no `--spend-limit` is supplied, the CLI requests fee spend
-capacity but no workflow spend capacity; add explicit spend rows for workflow
-token movement. Supported shorthand fee-token symbols are `ETH`, `USDM`,
-`USDT0`, and `MEGA` on mainnet, and `ETH`, `USDM`, and `TST` on testnet. Revoke
-should pass the stored key fee token to the wallet UI by default and support
-`--fee-token <symbol>` only as the relay payment token for that revoke
-transaction.
+merges matching fee spend capacity into `permissions.spend`. If omitted, the
+limit should default to roughly `$1` in the selected fee token, not a fixed
+one-token amount. If either fee option is present and no `--spend-limit` is
+supplied, the CLI requests fee spend capacity but no workflow spend capacity;
+add explicit spend rows for workflow token movement. Supported shorthand
+fee-token symbols are `ETH`, `USDM`, `USDT0`, and `MEGA` on mainnet, and `ETH`,
+`USDM`, and `TST` on testnet. Revoke should pass the stored key fee token to the
+wallet UI by default and support `--fee-token <symbol>` only as the relay
+payment token for that revoke transaction.
 
 ## Commands
 

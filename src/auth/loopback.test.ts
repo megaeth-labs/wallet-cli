@@ -564,6 +564,48 @@ describe("loopback login", () => {
     ]);
   });
 
+  it("defaults omitted native fee limits to about one dollar of ETH", async () => {
+    const permissions = await resolveKeyPermissions({
+      now: new Date("2026-05-07T00:00:00.000Z"),
+      feeToken: "ETH",
+      spendLimits: ["0x0000000000000000000000000000000000000000:0.00005:week"],
+      allowCalls: ["0x3333333333333333333333333333333333333333:0xe0e0e0e0"],
+    });
+
+    expect(permissions.feeToken).toEqual({
+      limit: "0.0005",
+      symbol: "ETH",
+    });
+    expect(permissions.permissions.spend).toEqual([
+      {
+        limit: "550000000000000",
+        period: "week",
+      },
+    ]);
+  });
+
+  it("defaults omitted MEGA fee limits to about one dollar of MEGA", async () => {
+    const permissions = await resolveKeyPermissions({
+      now: new Date("2026-05-07T00:00:00.000Z"),
+      feeToken: "MEGA",
+      allowCalls: [
+        "0x3333333333333333333333333333333333333333:transfer(address,uint256)",
+      ],
+    });
+
+    expect(permissions.feeToken).toEqual({
+      limit: "20",
+      symbol: "MEGA",
+    });
+    expect(permissions.permissions.spend).toEqual([
+      {
+        limit: "20000000000000000000",
+        period: "week",
+        token: "0x28b7e77f82b25b95953825f1e3ea0e36c1c29861",
+      },
+    ]);
+  });
+
   it("merges fee-token spend into an existing matching token period", async () => {
     const permissions = await resolveKeyPermissions({
       now: new Date("2026-05-07T00:00:00.000Z"),

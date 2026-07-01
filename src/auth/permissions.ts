@@ -39,7 +39,9 @@ export type ResolvePermissionsOptions = {
 };
 
 const defaultPermissionTtlSeconds = 7 * 24 * 60 * 60;
-const defaultFeeLimit = "1";
+const defaultUsdFeeLimit = "1";
+const defaultNativeFeeLimit = "0.0005";
+const defaultMegaFeeLimit = "20";
 const defaultUsdmSpendLimit = "100000000000000000000";
 const nativeTokenAddress = "0x0000000000000000000000000000000000000000";
 const nativeDecimals = 18;
@@ -188,7 +190,7 @@ function buildDefaultKeyPermissions(
   spend: SpendPermission[],
   feeToken: SpendTarget,
 ): CliPermissionRequest {
-  const feeLimit = options.feeLimit ?? defaultFeeLimit;
+  const feeLimit = options.feeLimit ?? defaultFeeLimitFor(feeToken);
 
   return {
     expiry: Math.floor(now.getTime() / 1000) + defaultPermissionTtlSeconds,
@@ -433,14 +435,18 @@ function parsePermissionFeeToken(
     throw new CliError("permissions feeToken.symbol must be a string");
   }
 
-  const limit = value.limit === undefined ? defaultFeeLimit : value.limit;
+  const symbol = normalizeFeeTokenSymbol(rawSymbol, network);
+  const limit =
+    value.limit === undefined
+      ? defaultFeeLimitFor(resolveFeeSpendTarget(symbol, network))
+      : value.limit;
   if (typeof limit !== "string" || !decimalAmountPattern.test(limit)) {
     throw new CliError("permissions feeToken.limit must be a decimal string");
   }
 
   return {
     limit,
-    symbol: normalizeFeeTokenSymbol(rawSymbol, network),
+    symbol,
   };
 }
 
@@ -595,6 +601,17 @@ function defaultSpendPermission(network: Network): SpendPermission {
     period: "week",
     token: getChainConfig(network).defaultFeeToken.address,
   };
+}
+
+function defaultFeeLimitFor(feeToken: SpendTarget): string {
+  switch (feeToken.symbol.toLowerCase()) {
+    case "eth":
+      return defaultNativeFeeLimit;
+    case "mega":
+      return defaultMegaFeeLimit;
+    default:
+      return defaultUsdFeeLimit;
+  }
 }
 
 async function parseSpendLimitArgument(
