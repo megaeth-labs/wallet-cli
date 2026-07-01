@@ -396,15 +396,16 @@ export function parsePermissionRequest(
     );
   }
 
-  const feeToken =
-    value.feeToken === undefined
-      ? undefined
-      : parsePermissionFeeToken(value.feeToken, network);
+  if (value.feeToken === undefined) {
+    throw new CliError("permissions feeToken is required");
+  }
+
+  const feeToken = parsePermissionFeeToken(value.feeToken, network);
   const permissions = parsePermissionScope(value.permissions);
 
   const request: CliPermissionRequest = {
     expiry: value.expiry,
-    ...(feeToken === undefined ? {} : { feeToken }),
+    feeToken,
     permissions,
   };
 

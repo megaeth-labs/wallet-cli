@@ -29,9 +29,9 @@ Use a full permission file when the user needs custom expiry or no-spend
 permissions. Repeat `--spend-limit` for multi-row spend.
 For fee capacity with the shorthand flow, use `--fee-token <symbol>` and
 optional `--fee-limit <amount>` instead of a full file. The CLI sends those
-fields as explicit delegated-key fee metadata; it does not merge them into
-`permissions.spend`. The wallet UI user may still select a Gas Token for the
-approval transaction itself.
+fields as explicit delegated-key fee metadata and adds or merges matching fee
+spend capacity into `permissions.spend`. The wallet UI user may still select a
+Gas Token for the approval transaction itself.
 
 ## File Shape
 
@@ -70,10 +70,9 @@ the inner `permissions` object:
 ## Field Rules
 
 - `expiry` is required and must be a future Unix timestamp in seconds.
-- `feeToken` is optional delegated-key relay-fee metadata. `feeToken.limit` is
-  a human decimal in `feeToken.symbol`, defaulting to `1` when omitted by the
-  shorthand CLI flow. It is sent to wallet approval as `feeToken` and is not
-  converted into `permissions.spend`.
+- `feeToken` is required delegated-key relay-fee metadata. `feeToken.limit` is a
+  human decimal in `feeToken.symbol`, defaulting to `1` only in shorthand CLI
+  flows. Custom permission files must include it explicitly.
 - `permissions` is required.
 - `permissions.spend` is required and may be `[]` for no explicit spend.
 - Spend `limit` values are integer base units, not human decimals. For an

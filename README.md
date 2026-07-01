@@ -292,11 +292,11 @@ uses the delegated key's `feeToken` metadata.
 
 Use `--fee-token <symbol>` and optional `--fee-limit <amount>` on `create-key`
 to request delegated-key relay-fee metadata. `--fee-limit` is a human amount in
-that token, defaulting to `1`; the CLI sends it as `feeToken` and does not merge
-it into `permissions.spend`. Add explicit `--spend-limit` rows for workflow
-token/native movement. The wallet UI user may still select the Gas Token for
-the approval transaction itself, and later writes default to the
-`authorizedKey.feeToken` returned by approval.
+that token, defaulting to `1`; the CLI sends it as `feeToken` and adds or
+merges matching fee spend capacity into `permissions.spend`. Add explicit
+`--spend-limit` rows for workflow token/native movement. The wallet UI user may
+still select the Gas Token for the approval transaction itself, and later writes
+default to the `authorizedKey.feeToken` returned by approval.
 
 ## Logout And Uninstall
 

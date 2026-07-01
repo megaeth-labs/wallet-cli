@@ -220,11 +220,12 @@ Porto/relay internals.
 Delegated-key relay fee metadata is represented by `feeToken`; workflow
 token/native movement is represented by `permissions.spend`. The CLI should
 send `--fee-token`/`--fee-limit` as explicit request-level `feeToken` metadata,
-not merge it into spend rows. The wallet UI user may still select the Gas Token
-for the approval transaction itself, and the returned `authorizedKey.feeToken`
-is the default token later used by `execute` and `transfer`. Be careful when
-changing defaults or copy around this: UI text like "fees" is product shorthand
-over delegated-key fee metadata, not workflow spend authority.
+and add or merge matching fee spend capacity into spend rows. The wallet UI user
+may still select the Gas Token for the approval transaction itself, and the
+returned `authorizedKey.feeToken` is the default token later used by `execute`
+and `transfer`. Be careful when changing defaults or copy around this: UI text
+like "fees" is product shorthand over delegated-key fee metadata, not workflow
+spend authority.
 
 The create-key default keeps the visible approval simple: one-week expiry, a
 `100 USDM` workflow spend cap, and explicit `1 USDM` relay-fee metadata.
@@ -246,10 +247,11 @@ or `--permissions` to define executable call scope. Use a full `--permissions`
 file for custom expiry or no-spend requests.
 
 `mega moss create-key --fee-token <symbol> --fee-limit <amount>` requests a
-delegated-key fee token and limit in human fee-token units. It does not add or
-merge spend rows. If either fee option is present and no `--spend-limit` is
-supplied, the CLI requests no workflow spend capacity; add explicit spend rows
-for workflow token movement. Revoke should pass the stored key fee token to the
+delegated-key fee token and limit in human fee-token units. The CLI adds or
+merges matching fee spend capacity into `permissions.spend`. If either fee
+option is present and no `--spend-limit` is supplied, the CLI requests fee spend
+capacity but no workflow spend capacity; add explicit spend rows for workflow
+token movement. Revoke should pass the stored key fee token to the
 wallet UI by default and support `--fee-token <symbol>` only as the relay
 payment token for that revoke transaction.
 

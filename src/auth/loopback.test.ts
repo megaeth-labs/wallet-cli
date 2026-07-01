@@ -788,6 +788,32 @@ describe("loopback login", () => {
     ]);
   });
 
+  it("rejects custom permission files without feeToken metadata", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "mega-wallet-cli-permissions-"));
+    tempDirs.push(dir);
+    const permissionsFile = join(dir, "permissions.json");
+    await writeFile(
+      permissionsFile,
+      JSON.stringify({
+        expiry: 1_800_000_000,
+        permissions: {
+          calls: [
+            {
+              to: "0x3333333333333333333333333333333333333333",
+              signature: "transfer(address,uint256)",
+            },
+          ],
+          spend: [],
+        },
+      }),
+      "utf8",
+    );
+
+    await expect(resolveKeyPermissions({ permissionsFile })).rejects.toThrow(
+      "permissions feeToken is required",
+    );
+  });
+
   it("rejects default create-key permissions without an explicit call scope", async () => {
     await expect(
       resolveKeyPermissions({
@@ -805,6 +831,10 @@ describe("loopback login", () => {
       permissionsFile,
       JSON.stringify({
         expiry: 1_800_000_000,
+        feeToken: {
+          limit: "1",
+          symbol: "USDM",
+        },
         permissions: {
           calls: [],
           spend: [
@@ -831,6 +861,10 @@ describe("loopback login", () => {
       permissionsFile,
       JSON.stringify({
         expiry: 1_800_000_000,
+        feeToken: {
+          limit: "1",
+          symbol: "USDM",
+        },
         permissions: {
           spend: [
             {
@@ -862,6 +896,10 @@ describe("loopback login", () => {
         permissionsFile,
         JSON.stringify({
           expiry: 1_800_000_000,
+          feeToken: {
+            limit: "1",
+            symbol: "USDM",
+          },
           permissions: {
             calls: [call],
             spend: [
@@ -908,6 +946,10 @@ describe("loopback login", () => {
         permissionsFile,
         JSON.stringify({
           expiry: 1_800_000_000,
+          feeToken: {
+            limit: "1",
+            symbol: "USDM",
+          },
           permissions: {
             calls: [call],
             spend: [],

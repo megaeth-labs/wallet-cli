@@ -132,7 +132,7 @@ Use `mega moss create-key --spend-limit <token_address>:<amount>:<period>
 use `0x0000000000000000000000000000000000000000` for native ETH. Amount is the
 human token amount, and period is `minute`, `hour`, `day`, `week`, `month`, or
 `year`. Repeat `--spend-limit` for multiple spend rows. Custom permission files
-must include a non-empty `permissions.calls` array. Never omit
+must include top-level `feeToken` and a non-empty `permissions.calls` array. Never omit
 `permissions.calls`; omitted calls have produced keys that the relay rejects for
 writes. Each call entry must include both `to` and `signature`.
 Read [references/permissions.md](references/permissions.md) before building
@@ -148,10 +148,11 @@ address `0x3232323232323232323232323232323232323232` or selector
 
 Use `--fee-token <symbol>` and optional `--fee-limit <amount>` on `create-key`
 to request explicit delegated-key relay-fee metadata. `--fee-limit` is a human
-amount in the selected fee token, defaulting to `1`. This does not create a
-workflow spend row; add explicit `--spend-limit` rows for workflow token/native
-movement. If either fee option is present and no `--spend-limit` is supplied,
-the CLI requests no workflow spend rows.
+amount in the selected fee token, defaulting to `1`. The CLI adds or merges
+matching fee spend capacity into `permissions.spend`; add explicit
+`--spend-limit` rows for workflow token/native movement. If either fee option is
+present and no `--spend-limit` is supplied, the CLI requests fee spend capacity
+but no workflow spend rows.
 
 Relay fees use delegated-key fee metadata plus relay/account enforcement, while
 workflow token/native movement uses `permissions.spend`. Future `execute` and
