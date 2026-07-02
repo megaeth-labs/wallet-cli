@@ -60,9 +60,11 @@ The release install path is repo-owned and deterministic:
 - `scripts/install.sh` is the local checkout installer. It builds the CLI,
   installs a versioned release under `~/.mega/wallet-cli/releases/`, updates
   `~/.mega/wallet-cli/current`, and writes the `mega` wrapper into `~/.local/bin`
-  by default. It should install `scripts/uninstall.sh` into the versioned
-  release and remove any repo-owned legacy `wallet` wrapper so stale
-  compatibility shortcuts do not remain on PATH.
+  by default. Source installs are development installs and should not auto-check
+  for GitHub Release updates before launching; `mega moss update` may still
+  intentionally converge them to the latest release. It should install
+  `scripts/uninstall.sh` into the versioned release and remove any repo-owned
+  legacy `wallet` wrapper so stale compatibility shortcuts do not remain on PATH.
   It must check Node.js `>=22` and pnpm before building. Interactive runs may
   prompt to install missing prerequisites; non-interactive runs must fail with
   instructions instead of changing system tooling silently.

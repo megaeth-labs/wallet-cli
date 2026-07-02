@@ -59,6 +59,11 @@ pnpm build
 
 Requires Node.js 22 or newer and pnpm.
 
+Source installs are development installs. They use the same install root and
+uninstall path as releases, but they do not auto-check for updates before
+launching. Run `mega moss update` if you want to replace a source install with
+the latest release build.
+
 ## Update
 
 ```bash
