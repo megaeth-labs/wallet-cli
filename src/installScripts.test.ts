@@ -111,6 +111,28 @@ describe("installer scripts", () => {
     expect(stdout).not.toContain("would install bundled skill");
   });
 
+  it("supports repairing only the installed wrapper", async () => {
+    const dir = await tempDir();
+
+    const { stdout } = await execFileAsync("sh", [
+      "scripts/install-release.sh",
+      "--dry-run",
+      "--repair-wrapper-only",
+      "--install-root",
+      join(dir, "mega-wallet-cli"),
+      "--bin-dir",
+      join(dir, "bin"),
+    ]);
+
+    expect(stdout).toContain(
+      `would write auto-updating wrapper: ${join(dir, "bin", "mega")} -> ${join(dir, "mega-wallet-cli", "current", "dist", "index.js")}`,
+    );
+    expect(stdout).toContain(
+      `would remove legacy wallet wrapper if repo-owned: ${join(dir, "bin", "wallet")}`,
+    );
+    expect(stdout).not.toContain("would install release:");
+  });
+
   it("supports a dry-run release package plan", async () => {
     const dir = await tempDir();
 
@@ -144,7 +166,10 @@ describe("installer scripts", () => {
 
   it("smoke-checks installs before pruning stale releases", async () => {
     const sourceInstaller = await readFile("scripts/install.sh", "utf8");
-    const releaseInstaller = await readFile("scripts/install-release.sh", "utf8");
+    const releaseInstaller = await readFile(
+      "scripts/install-release.sh",
+      "utf8",
+    );
     const packager = await readFile("scripts/package-release.sh", "utf8");
 
     for (const script of [sourceInstaller, releaseInstaller]) {
@@ -160,10 +185,37 @@ describe("installer scripts", () => {
       );
     }
 
-    expect(releaseInstaller).not.toContain('cp -R "$extracted_dir" "$staging_dir"');
+    expect(releaseInstaller).not.toContain(
+      'cp -R "$extracted_dir" "$staging_dir"',
+    );
     expect(releaseInstaller).toContain("COPYFILE_DISABLE=1");
     expect(packager).toContain("export COPYFILE_DISABLE=1");
     expect(packager).toContain("--exclude='._*'");
+    expect(packager).toContain(
+      'cp "$repo_root/scripts/install-release.sh" "$release_dir/scripts/install-release.sh"',
+    );
+  });
+
+  it("keeps release archive installation in the release installer, not the wrapper", async () => {
+    const releaseInstaller = await readFile(
+      "scripts/install-release.sh",
+      "utf8",
+    );
+    const wrapperStart = releaseInstaller.indexOf("cat <<'WRAPPER'");
+    const wrapperEnd = releaseInstaller.indexOf("\nWRAPPER", wrapperStart);
+    const generatedWrapper = releaseInstaller.slice(wrapperStart, wrapperEnd);
+
+    expect(wrapperStart).toBeGreaterThanOrEqual(0);
+    expect(wrapperEnd).toBeGreaterThan(wrapperStart);
+    expect(generatedWrapper).toContain('sh "$installer"');
+    expect(generatedWrapper).toContain(
+      'MEGA_WALLET_CLI_ASSET_PREFIX="$asset_prefix"',
+    );
+    expect(generatedWrapper).toContain(
+      'export MEGA_WALLET_CLI_WRAPPER_GENERATION="$wrapper_generation"',
+    );
+    expect(generatedWrapper).not.toContain("install_release()");
+    expect(generatedWrapper).not.toContain("sha256_file()");
   });
 
   it("offers to install missing prerequisites in dry-run mode", async () => {
@@ -285,9 +337,14 @@ describe("installer scripts", () => {
     ]);
 
     expect(stdout).toContain("removed stale codex skill:");
-    await expect(readFile(join(legacySkill, "SKILL.md"), "utf8")).rejects.toThrow();
     await expect(
-      readFile(join(codexHome, "skills", "moss-wallet-cli", "SKILL.md"), "utf8"),
+      readFile(join(legacySkill, "SKILL.md"), "utf8"),
+    ).rejects.toThrow();
+    await expect(
+      readFile(
+        join(codexHome, "skills", "moss-wallet-cli", "SKILL.md"),
+        "utf8",
+      ),
     ).resolves.toContain("name: moss-wallet-cli");
   });
 

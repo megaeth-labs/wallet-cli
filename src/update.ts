@@ -1,10 +1,13 @@
 import { execFile } from "node:child_process";
+import { access } from "node:fs/promises";
+import { join } from "node:path";
 
 import { CliError } from "./errors.js";
 import { cliReleaseVersion } from "./version.js";
 
 const defaultRepo = "megaeth-labs/wallet-cli";
 const defaultInstallUrl = "https://account.megaeth.com/install";
+const currentWrapperGeneration = "2";
 
 export type UpdateCheck = {
   currentVersion: string;
@@ -27,7 +30,21 @@ export type UpdateRunner = (options: {
 export type UpdateDependencies = {
   fetch?: typeof fetch;
   runInstaller?: UpdateRunner;
+  repairWrapper?: WrapperRepairRunner;
 };
+
+export type WrapperRepairResult = {
+  checked: boolean;
+  repaired: boolean;
+};
+
+export type WrapperRepairRunner = (options: {
+  binDir: string;
+  env: NodeJS.ProcessEnv;
+  installRoot: string;
+  installerPath: string;
+  stderr?: (chunk: string) => void;
+}) => Promise<void>;
 
 export async function checkForUpdate(
   env: NodeJS.ProcessEnv = process.env,
@@ -86,6 +103,52 @@ export async function updateCli(
     updateAvailable,
     updated: true,
   };
+}
+
+export async function repairInstalledWrapperIfNeeded(
+  options: {
+    env?: NodeJS.ProcessEnv;
+    stderr?: (chunk: string) => void;
+  } = {},
+  dependencies: UpdateDependencies = {},
+): Promise<WrapperRepairResult> {
+  const env = options.env ?? process.env;
+  if (env.MEGA_WALLET_CLI_WRAPPER_GENERATION === currentWrapperGeneration) {
+    return { checked: true, repaired: false };
+  }
+  if (env.MEGA_WALLET_CLI_DISABLE_WRAPPER_REPAIR !== undefined) {
+    return { checked: true, repaired: false };
+  }
+
+  const installRoot = env.MEGA_WALLET_CLI_HOME?.trim();
+  const binDir = env.MEGA_WALLET_CLI_BIN_DIR?.trim();
+  if (!installRoot || !binDir) {
+    return { checked: false, repaired: false };
+  }
+
+  const installerPath = join(
+    installRoot,
+    "current",
+    "scripts",
+    "install-release.sh",
+  );
+  try {
+    await access(installerPath);
+  } catch {
+    return { checked: true, repaired: false };
+  }
+
+  const runner = dependencies.repairWrapper ?? runWrapperRepair;
+  await runner({
+    binDir,
+    env,
+    installerPath,
+    installRoot,
+    stderr: options.stderr,
+  });
+
+  env.MEGA_WALLET_CLI_WRAPPER_GENERATION = currentWrapperGeneration;
+  return { checked: true, repaired: true };
 }
 
 function resolveCurrentVersion(env: NodeJS.ProcessEnv): string {
@@ -181,6 +244,48 @@ async function execInstallerScript(
     );
 
     child.stdin?.end(script);
+  });
+}
+
+async function runWrapperRepair(options: {
+  binDir: string;
+  env: NodeJS.ProcessEnv;
+  installerPath: string;
+  installRoot: string;
+  stderr?: (chunk: string) => void;
+}): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    execFile(
+      "sh",
+      [
+        options.installerPath,
+        "--repair-wrapper-only",
+        "--install-root",
+        options.installRoot,
+        "--bin-dir",
+        options.binDir,
+      ],
+      {
+        env: {
+          ...options.env,
+          MEGA_WALLET_CLI_AUTO_UPDATE: "0",
+        },
+        maxBuffer: 1024 * 1024 * 16,
+      },
+      (error, stdout, stderr) => {
+        if (stdout.length > 0) {
+          options.stderr?.(stdout);
+        }
+        if (stderr.length > 0) {
+          options.stderr?.(stderr);
+        }
+        if (error) {
+          reject(new CliError(`wrapper repair failed: ${error.message}`));
+          return;
+        }
+        resolve();
+      },
+    );
   });
 }
 

@@ -13,10 +13,8 @@ import {
   type LoopbackKeyAuthorizationResult,
   type LoopbackRevokeResult,
 } from "./loopback.js";
-import {
-  type CliPermissionRequest,
-  parsePermissionScope,
-} from "./permissions.js";
+import { parseAuthorizedKey } from "./authorizedKey.js";
+import { type CliPermissionRequest } from "./permissions.js";
 import { createPkcePair, createState } from "./pkce.js";
 
 export type DeviceStartRequest =
@@ -566,43 +564,6 @@ function parseApprovedDeviceResponse(
     return approved;
   }
   throw new CliError("device token operation is invalid");
-}
-
-function parseAuthorizedKey(value: unknown): AuthorizedKey {
-  if (!isObject(value)) {
-    throw new CliError("authorizedKey must be an object");
-  }
-  if (value.type !== "secp256k1") {
-    throw new CliError("authorizedKey.type must be secp256k1");
-  }
-  if (value.role !== "session") {
-    throw new CliError("authorizedKey.role must be session");
-  }
-  const authorizedKey: AuthorizedKey = {
-    type: "secp256k1",
-    role: "session",
-    publicKey: requireHex(value.publicKey, "authorizedKey.publicKey"),
-    expiry: requirePositiveInteger(value.expiry, "authorizedKey.expiry"),
-    permissions: parsePermissionScope(value.permissions),
-  };
-  if (value.feeToken !== undefined) {
-    if (!isObject(value.feeToken)) {
-      throw new CliError("authorizedKey.feeToken must be an object");
-    }
-    authorizedKey.feeToken = {
-      limit: requireString(
-        value.feeToken.limit,
-        "authorizedKey.feeToken.limit",
-      ),
-    };
-    if (value.feeToken.symbol !== undefined) {
-      authorizedKey.feeToken.symbol = requireString(
-        value.feeToken.symbol,
-        "authorizedKey.feeToken.symbol",
-      );
-    }
-  }
-  return authorizedKey;
 }
 
 function validateApprovalCommon(

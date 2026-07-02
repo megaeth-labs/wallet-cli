@@ -112,12 +112,14 @@ cp "$repo_root/package.json" "$release_dir/package.json"
 cp "$repo_root/pnpm-lock.yaml" "$release_dir/pnpm-lock.yaml"
 cp "$repo_root/README.md" "$release_dir/README.md"
 cp "$repo_root/SKILL.md" "$release_dir/SKILL.md"
+cp "$repo_root/scripts/install-release.sh" "$release_dir/scripts/install-release.sh"
 cp "$repo_root/scripts/install-skill.sh" "$release_dir/scripts/install-skill.sh"
 cp "$repo_root/scripts/uninstall.sh" "$release_dir/scripts/uninstall.sh"
 cp -R "$repo_root/dist" "$release_dir/dist"
 cp -R "$repo_root/references" "$release_dir/references"
 chmod 0755 \
   "$release_dir/dist/index.js" \
+  "$release_dir/scripts/install-release.sh" \
   "$release_dir/scripts/install-skill.sh" \
   "$release_dir/scripts/uninstall.sh"
 

@@ -13,6 +13,7 @@ with_skill=1
 skill_agent="${MEGA_WALLET_CLI_SKILL_AGENT:-all}"
 force_skill=1
 dry_run=0
+repair_wrapper_only=0
 required_node_major=22
 
 usage() {
@@ -24,12 +25,14 @@ Install the latest MegaETH MOSS CLI from GitHub Releases.
 Options:
   --version VERSION       Release tag to install (default: latest release)
   --repo OWNER/REPO       GitHub repo to fetch from (default: megaeth-labs/wallet-cli)
+  --asset-prefix NAME     Release asset prefix (default: mega-wallet-cli)
   --prefix DIR            Prefix used when --bin-dir is omitted (default: ~/.local)
   --bin-dir DIR           Directory for the mega wrapper (default: <prefix>/bin)
   --install-root DIR      Versioned install root (default: ~/.mega/wallet-cli)
   --no-skill              Skip installing the bundled agent skill
   --skill-agent AGENT     Skill target: codex, claude, hermes, openclaw, or all (default: all)
   --no-force-skill        Do not replace an existing installed skill
+  --repair-wrapper-only   Rewrite the installed mega wrapper without reinstalling
   --dry-run               Print actions without writing files
   -h, --help              Show this help
 
@@ -50,6 +53,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --repo)
       repo="${2:?missing value for --repo}"
+      shift 2
+      ;;
+    --asset-prefix)
+      asset_prefix="${2:?missing value for --asset-prefix}"
       shift 2
       ;;
     --prefix)
@@ -75,6 +82,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --no-force-skill)
       force_skill=0
+      shift
+      ;;
+    --repair-wrapper-only)
+      repair_wrapper_only=1
       shift
       ;;
     --dry-run)
@@ -245,15 +256,8 @@ write_wrapper() {
     printf 'bin_dir=%s\n' "$(shell_quote "$bin_dir")"
     printf 'default_repo=%s\n' "$(shell_quote "$repo")"
     printf 'default_asset_prefix=%s\n' "$(shell_quote "$asset_prefix")"
+    printf 'wrapper_generation=2\n'
     cat <<'WRAPPER'
-
-sha256_file() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | awk '{print $1}'
-  else
-    shasum -a 256 "$1" | awk '{print $1}'
-  fi
-}
 
 latest_version() {
   repo="$1"
@@ -266,116 +270,22 @@ latest_version() {
     head -n 1
 }
 
-download() {
-  url="$1"
-  output="$2"
-  if [ -n "${GITHUB_TOKEN:-}" ]; then
-    curl -fL -H "Authorization: Bearer $GITHUB_TOKEN" "$url" -o "$output"
-  else
-    curl -fL "$url" -o "$output"
-  fi
-}
-
-install_release() {
+install_latest_release() {
   repo="$1"
   asset_prefix="$2"
   version="$3"
-  current_version="$4"
-  asset="$asset_prefix-$version.tar.gz"
-  base_url="https://github.com/$repo/releases/download/$version"
-  tmp_dir="$(mktemp -d 2>/dev/null || mktemp -d -t mega-wallet-cli)" || return
-  archive_path="$tmp_dir/$asset"
-  checksum_path="$tmp_dir/$asset.sha256"
+  installer="$install_root/current/scripts/install-release.sh"
 
-  if ! download "$base_url/$asset" "$archive_path" >/dev/null 2>&1; then
-    rm -rf "$tmp_dir"
-    return
-  fi
-  if ! download "$base_url/$asset.sha256" "$checksum_path" >/dev/null 2>&1; then
-    rm -rf "$tmp_dir"
-    return
-  fi
-
-  expected_checksum="$(awk '{print $1}' "$checksum_path" | head -n 1)"
-  actual_checksum="$(sha256_file "$archive_path" 2>/dev/null || true)"
-  if [ -z "$expected_checksum" ] || [ "$expected_checksum" != "$actual_checksum" ]; then
-    rm -rf "$tmp_dir"
-    return
-  fi
-
-  release_root="$install_root/releases"
-  release_dir="$release_root/$version"
-  staging_dir="$release_root/.tmp-$version-$$"
-  previous_target="$(readlink "$install_root/current" 2>/dev/null || true)"
-  mkdir -p "$release_root" || {
-    rm -rf "$tmp_dir"
-    return
-  }
-  rm -rf "$staging_dir"
-  mkdir -p "$staging_dir" || {
-    rm -rf "$tmp_dir" "$staging_dir"
-    return
-  }
-  if ! tar -xzf "$archive_path" -C "$staging_dir" >/dev/null 2>&1; then
-    rm -rf "$tmp_dir" "$staging_dir"
-    return
-  fi
-  extracted_dir="$staging_dir/$asset_prefix-$version"
-  if [ ! -f "$extracted_dir/dist/index.js" ]; then
-    dist_entry="$(find "$staging_dir" -type f -path '*/dist/index.js' | head -n 1)"
-    if [ -z "$dist_entry" ]; then
-      rm -rf "$tmp_dir" "$staging_dir"
-      return
-    fi
-    extracted_dir="$(dirname "$(dirname "$dist_entry")")"
-  fi
-  rm -rf "$release_dir"
-  if ! mv "$extracted_dir" "$release_dir"; then
-    rm -rf "$tmp_dir" "$staging_dir"
-    return
-  fi
-  rm -rf "$staging_dir"
-
-  if [ -L "$install_root/current" ] || [ -f "$install_root/current" ]; then
-    rm -f "$install_root/current"
-  elif [ -d "$install_root/current" ]; then
-    rm -rf "$install_root/current"
-  fi
-  ln -s "$release_dir" "$install_root/current" || {
-    rm -rf "$tmp_dir"
-    return
-  }
-
-  if ! node "$install_root/current/dist/index.js" moss --help >/dev/null 2>&1; then
-    if [ -n "$previous_target" ]; then
-      rm -f "$install_root/current"
-      ln -s "$previous_target" "$install_root/current" 2>/dev/null || true
-    else
-      rm -f "$install_root/current"
-    fi
-    rm -rf "$tmp_dir"
-    return
-  fi
-  prune_releases "$release_dir"
-
-  if command -v bash >/dev/null 2>&1 && [ -f "$release_dir/scripts/install-skill.sh" ]; then
-    bash "$release_dir/scripts/install-skill.sh" --agent "${MEGA_WALLET_CLI_SKILL_AGENT:-all}" --force >/dev/null 2>&1 || true
-  fi
-
-  rm -rf "$tmp_dir"
-  printf 'info: Updated MegaETH MOSS CLI %s -> %s\n' "$current_version" "$version" >&2
-}
-
-prune_releases() {
-  keep_dir="$1"
-  release_root="$install_root/releases"
-
-  [ -d "$release_root" ] || return
-  for path in "$release_root"/* "$release_root"/.tmp-*; do
-    [ -e "$path" ] || [ -L "$path" ] || continue
-    [ "$path" = "$keep_dir" ] && continue
-    rm -rf "$path"
-  done
+  [ -f "$installer" ] || return
+  MEGA_WALLET_CLI_AUTO_UPDATE=0 \
+    MEGA_WALLET_CLI_ASSET_PREFIX="$asset_prefix" \
+    sh "$installer" \
+      --version "$version" \
+      --repo "$repo" \
+      --install-root "$install_root" \
+      --bin-dir "$bin_dir" \
+      --skill-agent "${MEGA_WALLET_CLI_SKILL_AGENT:-all}" \
+      >/dev/null 2>&1
 }
 
 auto_update() {
@@ -384,10 +294,6 @@ auto_update() {
   esac
   [ -n "${MEGA_WALLET_CLI_DISABLE_AUTO_UPDATE:-}" ] && return
   command -v curl >/dev/null 2>&1 || return
-  command -v tar >/dev/null 2>&1 || return
-  if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
-    return
-  fi
 
   interval="${MEGA_WALLET_CLI_UPDATE_INTERVAL_SECONDS:-21600}"
   case "$interval" in
@@ -428,7 +334,9 @@ auto_update() {
     esac
     [ "$latest" = "$current_version" ] && exit 0
 
-    install_release "$repo" "$asset_prefix" "$latest" "$current_version"
+    if install_latest_release "$repo" "$asset_prefix" "$latest"; then
+      printf 'info: Updated MegaETH MOSS CLI %s -> %s\n' "$current_version" "$latest" >&2
+    fi
   )
 }
 
@@ -441,6 +349,7 @@ case "$current_version" in
 esac
 export MEGA_WALLET_CLI_HOME="$install_root"
 export MEGA_WALLET_CLI_BIN_DIR="$bin_dir"
+export MEGA_WALLET_CLI_WRAPPER_GENERATION="$wrapper_generation"
 
 exec node "$install_root/current/dist/index.js" "$@"
 WRAPPER
@@ -472,6 +381,15 @@ install_skill() {
     bash "$dest/scripts/install-skill.sh" --agent "$skill_agent"
   fi
 }
+
+if [ "$repair_wrapper_only" -eq 1 ]; then
+  write_wrapper
+  remove_legacy_wallet_wrapper
+  if [ "$dry_run" -ne 1 ]; then
+    info "Repaired MegaETH MOSS CLI wrapper"
+  fi
+  exit 0
+fi
 
 if [ "$dry_run" -ne 1 ]; then
   check_prerequisites

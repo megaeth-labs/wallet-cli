@@ -17,11 +17,8 @@ import {
   type WalletProfile,
 } from "../config/profile.js";
 import { CliError } from "../errors.js";
-import {
-  encodePermissions,
-  parsePermissionScope,
-  type CliPermissionRequest,
-} from "./permissions.js";
+import { parseAuthorizedKey } from "./authorizedKey.js";
+import { encodePermissions, type CliPermissionRequest } from "./permissions.js";
 
 export type LoopbackRedirectUri = `http://127.0.0.1:${number}/callback`;
 
@@ -229,7 +226,9 @@ type CallbackServerOptions = {
   requestId: string;
   accessAddress: HexString;
   allowedOrigin: string;
-  validationRequest: (redirectUri: LoopbackRedirectUri) => LoopbackValidationRequest;
+  validationRequest: (
+    redirectUri: LoopbackRedirectUri,
+  ) => LoopbackValidationRequest;
   timeoutMs: number;
 };
 
@@ -237,7 +236,9 @@ type LoginCallbackServerOptions = {
   state: string;
   requestId: string;
   allowedOrigin: string;
-  validationRequest: (redirectUri: LoopbackRedirectUri) => LoopbackValidationRequest;
+  validationRequest: (
+    redirectUri: LoopbackRedirectUri,
+  ) => LoopbackValidationRequest;
   timeoutMs: number;
 };
 
@@ -651,7 +652,9 @@ async function startLoopbackServer<TCallback>(options: {
   timeoutMs: number;
   timeoutMessage: string;
   allowedOrigin: string;
-  validationRequest: (redirectUri: LoopbackRedirectUri) => LoopbackValidationRequest;
+  validationRequest: (
+    redirectUri: LoopbackRedirectUri,
+  ) => LoopbackValidationRequest;
   handleRequest: LoopbackRequestHandler<TCallback>;
 }): Promise<LoopbackServer<TCallback>> {
   let settled = false;
@@ -713,7 +716,8 @@ async function startLoopbackServer<TCallback>(options: {
     throw new CliError("failed to start loopback callback server");
   }
 
-  const redirectUri = `http://127.0.0.1:${address.port}${callbackPath}` as const;
+  const redirectUri =
+    `http://127.0.0.1:${address.port}${callbackPath}` as const;
   expectedValidationRequest = options.validationRequest(redirectUri);
 
   return {
@@ -777,7 +781,7 @@ export function parseLoopbackCallback(
     status: "approved",
     accountAddress,
     accessAddress,
-    authorizedKey: parseAuthorizedKey(params.get("authorizedKey")),
+    authorizedKey: parseAuthorizedKeyParam(params.get("authorizedKey")),
   };
   if (grantTxHash !== undefined) {
     callback.grantTxHash = grantTxHash as HexString;
@@ -1255,7 +1259,9 @@ function sameValidationRequest(
   );
 }
 
-function canonicalValidationRequest(request: LoopbackValidationRequest): string {
+function canonicalValidationRequest(
+  request: LoopbackValidationRequest,
+): string {
   if (request.operation === "login") {
     return JSON.stringify({
       operation: request.operation,
@@ -1292,64 +1298,13 @@ function canonicalValidationRequest(request: LoopbackValidationRequest): string 
   });
 }
 
-function parseAuthorizedKey(value: string | null): AuthorizedKey {
+function parseAuthorizedKeyParam(value: string | null): AuthorizedKey {
   if (!value) {
     throw new CliError("approved callback missing authorizedKey");
   }
 
   const decoded = decodeJsonParam(value, "authorizedKey");
-  if (!isObject(decoded)) {
-    throw new CliError("authorizedKey must be an object");
-  }
-
-  if (decoded.type !== "secp256k1") {
-    throw new CliError("authorizedKey.type must be secp256k1");
-  }
-  if (decoded.role !== "session") {
-    throw new CliError("authorizedKey.role must be session");
-  }
-  assertHex(decoded.publicKey, "authorizedKey.publicKey must be hex");
-  if (
-    typeof decoded.expiry !== "number" ||
-    !Number.isSafeInteger(decoded.expiry) ||
-    decoded.expiry <= 0
-  ) {
-    throw new CliError("authorizedKey.expiry must be a positive integer");
-  }
-
-  const authorizedKey: AuthorizedKey = {
-    type: "secp256k1",
-    role: "session",
-    publicKey: decoded.publicKey,
-    expiry: decoded.expiry,
-    permissions: parsePermissionScope(decoded.permissions),
-  };
-
-  if (decoded.feeToken !== undefined) {
-    if (!isObject(decoded.feeToken)) {
-      throw new CliError("authorizedKey.feeToken must be an object");
-    }
-    if (
-      typeof decoded.feeToken.limit !== "string" ||
-      decoded.feeToken.limit.length === 0
-    ) {
-      throw new CliError("authorizedKey.feeToken.limit is required");
-    }
-    authorizedKey.feeToken = {
-      limit: decoded.feeToken.limit,
-    };
-    if (decoded.feeToken.symbol !== undefined) {
-      if (
-        typeof decoded.feeToken.symbol !== "string" ||
-        decoded.feeToken.symbol.length === 0
-      ) {
-        throw new CliError("authorizedKey.feeToken.symbol must be a string");
-      }
-      authorizedKey.feeToken.symbol = decoded.feeToken.symbol;
-    }
-  }
-
-  return authorizedKey;
+  return parseAuthorizedKey(decoded);
 }
 
 function decodeJsonParam(value: string, label: string): unknown {
@@ -1480,7 +1435,10 @@ function assertRequestId(value: string): void {
   }
 }
 
-function requireStringField(value: Record<string, unknown>, name: string): string {
+function requireStringField(
+  value: Record<string, unknown>,
+  name: string,
+): string {
   const field = value[name];
   if (typeof field !== "string" || field.length === 0) {
     throw new CliError(`validation ${name} is required`);
