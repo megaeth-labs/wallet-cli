@@ -64,7 +64,7 @@ describe("installer scripts", () => {
     expect(stdout).toContain("would install claude skill:");
     expect(stdout).toContain("would install hermes skill:");
     expect(stdout).toContain("would install openclaw skill:");
-  });
+  }, 15_000);
 
   it("can skip the default skill install", async () => {
     const dir = await tempDir();

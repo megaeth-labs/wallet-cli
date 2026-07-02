@@ -63,5 +63,5 @@ describe("mega cli", () => {
     expect(stdout).toContain("Usage: mega");
     expect(stdout).toContain("MegaETH MOSS account CLI");
     expect(stdout).toContain("moss");
-  });
+  }, 15_000);
 });

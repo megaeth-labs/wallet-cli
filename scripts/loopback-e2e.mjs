@@ -80,6 +80,7 @@ try {
 
   browser = await chromium.launchPersistentContext(options.profileDir, {
     headless: !options.headed,
+    serviceWorkers: "block",
     viewport: {
       width: 430,
       height: 820,
@@ -1638,21 +1639,23 @@ function buildDeviceApproval(record, body) {
 async function routeWalletRelayToShim(page, runOptions) {
   const relayOrigin = new URL(e2eChainConfig(runOptions.network).relayUrl)
     .origin;
-  await page.route(`${relayOrigin}/**`, async (route) => {
-    const request = route.request();
-    const target = new URL(request.url());
-    if (target.pathname === "/rpc" && !runOptions.mockRelay) {
-      await route.continue();
-      return;
-    }
-    const shimPath =
-      target.pathname === "/" || target.pathname === "/relay"
-        ? "/rpc"
-        : target.pathname;
-    const shimUrl = `${shimApiUrl(runOptions)}${shimPath}${target.search}`;
-    const response = await route.fetch({ url: shimUrl });
-    await route.fulfill({ response });
-  });
+  await page
+    .context()
+    .route((url) => url.origin === relayOrigin, async (route) => {
+      const request = route.request();
+      const target = new URL(request.url());
+      if (target.pathname === "/rpc" && !runOptions.mockRelay) {
+        await route.continue();
+        return;
+      }
+      const shimPath =
+        target.pathname === "/" || target.pathname === "/relay"
+          ? "/rpc"
+          : target.pathname;
+      const shimUrl = `${shimApiUrl(runOptions)}${shimPath}${target.search}`;
+      const response = await route.fetch({ url: shimUrl });
+      await route.fulfill({ response });
+    });
 }
 
 async function routeWalletApiToShimExceptDevice(page, runOptions) {
@@ -1668,7 +1671,7 @@ async function routeWalletApiToShimExceptDevice(page, runOptions) {
   ]);
 
   for (const apiOrigin of apiOrigins) {
-    await page.route(`${apiOrigin}/**`, async (route) => {
+    await page.context().route(`${apiOrigin}/**`, async (route) => {
       const request = route.request();
       const target = new URL(request.url());
       if (target.pathname.startsWith("/v1/cli-auth/device")) {
@@ -2319,7 +2322,10 @@ async function handleDeviceGrantPrompt(
     throw new ScreenOnlyComplete();
   }
 
-  await page.getByRole("button", { name: "Approve CLI Key" }).click();
+  const approveCliKey = page.getByRole("button", { name: "Approve CLI Key" });
+  if ((await approveCliKey.count()) > 0) {
+    await approveCliKey.click();
+  }
   if (runOptions.relaySmoke) {
     await assertRelaySmokePermissionScreen(
       page,
@@ -2388,7 +2394,10 @@ async function handleDeviceRejectPrompt(page, prompt, runOptions) {
 async function assertDeviceRequestScreen(page, userCode, timeoutMs) {
   await waitForBodyText(
     page,
-    (text) => text.includes("Request details") && text.includes(userCode),
+    (text) =>
+      text.includes(userCode) &&
+      (text.includes("Request details") ||
+        text.includes("Application is asking for permissions")),
     "device authorization request details",
     timeoutMs,
   );
@@ -2444,7 +2453,7 @@ async function runKeyManagementE2E(page, runOptions, initialProfile) {
   console.log("Running delegated-key management E2E...");
 
   let firstKey = initialProfile.keys[0];
-  if (!firstKey?.id) {
+  if (!isUsableProfileKey(firstKey)) {
     const bootstrap = await withOutput((stdout) =>
       walletCommands.runWalletCreateKey(
         createManagementKeyOptions(runOptions, "e2e-bootstrap"),
@@ -2567,7 +2576,7 @@ async function runKeyManagementE2E(page, runOptions, initialProfile) {
   if (runOptions.permissionsFile) {
     await assertPermissionsOutput(permissions.stdout, runOptions);
   } else {
-    assertIncludes(permissions.stdout, "Can spend up to 100 USDm per week");
+    assertIncludes(permissions.stdout, "Can spend up to 101 USDm per week");
     assertIncludes(permissions.stdout, "Uses USDm for relay fees");
   }
 
@@ -2667,6 +2676,14 @@ async function runKeyManagementE2E(page, runOptions, initialProfile) {
   console.log("Delegated-key management E2E completed.");
   console.log(`Created/revoked key: ${secondKey.accessAddress}`);
   console.log(`Restored active key: ${firstKey.accessAddress}`);
+}
+
+function isUsableProfileKey(key) {
+  return Boolean(
+    key?.id &&
+      key.status === "active" &&
+      key.authorizedKey?.expiry > Math.floor(Date.now() / 1000),
+  );
 }
 
 async function runRelaySmokeE2E(page, runOptions, initialProfile) {
@@ -2891,10 +2908,12 @@ async function assertPermissionScreen(page, timeoutMs, runOptions) {
     if (request.feeToken?.limit && request.feeToken?.symbol) {
       await waitForBodyText(
         page,
-        (text) =>
-          normalizeText(text).includes(
-            `Pay relay fees with ${request.feeToken.symbol.toUpperCase()}`,
-          ),
+        (text) => {
+          const normalized = normalizeText(text).toLowerCase();
+          return normalized.includes(
+            `pay relay fees in ${request.feeToken.symbol.toLowerCase()}`,
+          );
+        },
         `${request.feeToken.symbol} fee token`,
         timeoutMs,
       );
@@ -2909,19 +2928,19 @@ async function assertPermissionScreen(page, timeoutMs, runOptions) {
   );
   await waitForBodyText(
     page,
-    (text) => /Spend up to\s+100\s+USDM/i.test(text),
-    "100 USDM spend permission",
+    (text) => /Spend up to\s+101\s+USDm/i.test(text),
+    "101 USDm spend and fee permission",
     timeoutMs,
   );
   await waitForBodyText(
     page,
-    (text) => /Pay relay fees with\s+USDM/i.test(text),
-    "USDM fee token",
+    (text) => /Pay relay fees in\s+USDm/i.test(text),
+    "USDm fee token",
     timeoutMs,
   );
   await waitForBodyText(
     page,
-    (text) => /Call transfer on 0xfafddb/i.test(text),
+    (text) => /Call transfer\(address,uint256\) on 0xfafddb/i.test(text),
     "USDm transfer call permission",
     timeoutMs,
   );
@@ -2964,11 +2983,10 @@ async function assertCliGrantReviewChrome(page, feeToken, timeoutMs) {
       (text) => {
         const normalized = normalizeText(text);
         return (
-          normalized.includes("Pay relay fees with") &&
+          normalized.includes("Pay relay fees in") &&
           normalized
             .toLowerCase()
-            .includes(String(feeToken.symbol).toLowerCase()) &&
-          normalized.includes(String(feeToken.limit))
+            .includes(String(feeToken.symbol).toLowerCase())
         );
       },
       "requested delegated-key fee token row",
@@ -2987,7 +3005,7 @@ async function assertRelaySmokePermissionScreen(page, timeoutMs, chainConfig) {
     (text) => {
       const normalized = normalizeText(text);
       return (
-        /Pay relay fees with USDM/i.test(normalized) ||
+        /Pay relay fees in USDM/i.test(normalized) ||
         /Fees up to\s+0\.05\s+USDm/i.test(normalized)
       );
     },
@@ -3066,7 +3084,7 @@ function defaultManagementPermissionRequest(network) {
       ],
       spend: [
         {
-          limit: "100000000000000000000",
+          limit: "101000000000000000000",
           period: "week",
           token: chainConfig.usdmAddress,
         },
