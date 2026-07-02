@@ -395,6 +395,32 @@ describe("loopback login", () => {
     ).toEqual(permissions);
   });
 
+  it("prefers known plaintext signatures over raw selectors in permission requests", async () => {
+    const permissions = await resolveKeyPermissions({
+      now: new Date("2026-05-07T00:00:00.000Z"),
+      allowCalls: [
+        "0x3333333333333333333333333333333333333333:0x095ea7b3",
+        "0x4444444444444444444444444444444444444444:0x617ba037",
+        "0x4444444444444444444444444444444444444444:0x69328dec",
+      ],
+    });
+
+    expect(permissions.permissions.calls).toEqual([
+      {
+        to: "0x3333333333333333333333333333333333333333",
+        signature: "approve(address,uint256)",
+      },
+      {
+        to: "0x4444444444444444444444444444444444444444",
+        signature: "supply(address,uint256,address,uint16)",
+      },
+      {
+        to: "0x4444444444444444444444444444444444444444",
+        signature: "withdraw(address,uint256,address)",
+      },
+    ]);
+  });
+
   it("allows the native ETH no-calldata transfer selector", async () => {
     const permissions = await resolveKeyPermissions({
       now: new Date("2026-05-07T00:00:00.000Z"),

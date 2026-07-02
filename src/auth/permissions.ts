@@ -14,6 +14,7 @@ import {
 import {
   assertAllowedCallSignature,
   assertAllowedCallTarget,
+  normalizeKnownCallSignature,
 } from "../config/callPermissions.js";
 import { createEthCallClient, type EthCallClient } from "../eth/client.js";
 import { readErc20Metadata } from "../eth/erc20.js";
@@ -471,7 +472,7 @@ export function parseAllowCall(value: string): CallPermission {
 
   return {
     to: to as HexString,
-    signature,
+    signature: normalizeKnownCallSignature(signature),
   };
 }
 
@@ -525,7 +526,7 @@ function parseCallPermission(value: unknown): CallPermission {
 
   return {
     to: value.to,
-    signature: value.signature,
+    signature: normalizeKnownCallSignature(value.signature),
   };
 }
 

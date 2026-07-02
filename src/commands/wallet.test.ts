@@ -212,6 +212,43 @@ describe("wallet status commands", () => {
     );
   });
 
+  it("prints known selector-only call scopes as plaintext signatures", async () => {
+    const env = await tempEnv();
+    const key = makeKey();
+    key.authorizedKey.permissions = {
+      calls: [
+        {
+          to: "0x4444444444444444444444444444444444444444",
+          signature: "0x69328dec",
+        },
+      ],
+      spend: [],
+    };
+    const profile = makeProfile({
+      expiry: key.authorizedKey.expiry,
+    });
+    profile.keys = [key];
+    profile.activeKeyId = key.id;
+    await writeWalletProfile(profile, env);
+
+    const stdout = memoryOutput();
+    await runWalletPermissions(
+      key.accessAddress,
+      { network: "mainnet" },
+      {
+        env,
+        now: () => activeNow,
+        readSpendInfos: async () => [],
+        readTokenMetadata: async () => ({}),
+        stdout,
+      },
+    );
+
+    expect(stdout.text).toContain(
+      "Can call withdraw(address,uint256,address) on 0x4444...4444",
+    );
+  });
+
   it("renders delegated key remaining spend from on-chain spend info", async () => {
     const env = await tempEnv();
     const profile = makeProfile();

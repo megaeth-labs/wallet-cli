@@ -1,3 +1,4 @@
+import { normalizeKnownCallSignature } from "./callPermissions.js";
 import type { AuthorizedKey, HexString } from "./profile.js";
 
 export type TokenDisplayMetadata = {
@@ -81,10 +82,10 @@ function summarizeCalls(
       return "Can call any contract/function";
     }
     if (call.signature && call.to) {
-      return `Can call ${call.signature} on ${tokenLabel(call.to, tokenMetadata)}`;
+      return `Can call ${normalizeKnownCallSignature(call.signature)} on ${tokenLabel(call.to, tokenMetadata)}`;
     }
     if (call.signature) {
-      return `Can call ${call.signature} on any contract`;
+      return `Can call ${normalizeKnownCallSignature(call.signature)} on any contract`;
     }
     return `Can call any function on ${tokenLabel(call.to, tokenMetadata)}`;
   });
