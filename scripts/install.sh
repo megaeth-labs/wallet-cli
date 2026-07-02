@@ -257,7 +257,13 @@ wrapper_is_owned() {
     return 1
   fi
 
-  grep -Fq "$install_root/current/dist/" "$wrapper"
+  if grep -Fq "$install_root/current/dist/" "$wrapper"; then
+    return 0
+  fi
+
+  grep -Fq "$install_root" "$wrapper" &&
+    grep -Fq "wrapper_generation=2" "$wrapper" &&
+    grep -Fq 'exec node "$install_root/current/dist/index.js" "$@"' "$wrapper"
 }
 
 remove_legacy_wallet_wrapper() {

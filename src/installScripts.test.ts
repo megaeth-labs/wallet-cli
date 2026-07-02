@@ -408,6 +408,41 @@ describe("installer scripts", () => {
     expect(stdout).toContain("skip missing config:");
   });
 
+  it("removes generation-2 release wrappers during uninstall", async () => {
+    const dir = await tempDir();
+    const installRoot = join(dir, "mega-wallet-cli");
+    const binDir = join(dir, "bin");
+    const wrapper = join(binDir, "mega");
+
+    await mkdir(binDir, { recursive: true });
+    await writeFile(
+      wrapper,
+      [
+        "#!/usr/bin/env sh",
+        `install_root='${installRoot}'`,
+        "wrapper_generation=2",
+        'exec node "$install_root/current/dist/index.js" "$@"',
+        "",
+      ].join("\n"),
+    );
+
+    const { stdout } = await execFileAsync("bash", [
+      "scripts/uninstall.sh",
+      "--dry-run",
+      "--install-root",
+      installRoot,
+      "--bin-dir",
+      binDir,
+      "--agent",
+      "none",
+      "--config-dir",
+      join(dir, "config"),
+    ]);
+
+    expect(stdout).toContain(`would remove wrapper: ${wrapper}`);
+    expect(stdout).not.toContain("skip non-owned wrapper:");
+  });
+
   it("keeps relay-smoke state outside install-owned wallet-cli directories", async () => {
     const script = await readFile("scripts/loopback-e2e.mjs", "utf8");
 
