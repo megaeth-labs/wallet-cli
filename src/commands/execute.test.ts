@@ -11,6 +11,7 @@ import {
   registerExecuteCommand,
   type ExecuteCommandDependencies,
 } from "./execute.js";
+import { anyAddress, anyFunctionSelector } from "../config/callPermissions.js";
 import type { WalletProfile } from "../config/profile.js";
 import type {
   PortoRelayActions,
@@ -231,6 +232,111 @@ describe("wallet execute", () => {
     expect(relayActions.sendCalls).not.toHaveBeenCalled();
   });
 
+  it("refuses delegated keys without executable call permissions", async () => {
+    const relayActions = fakeRelayActions();
+    const profile = makeProfile();
+    delete profile.keys[0]!.authorizedKey.permissions.calls;
+
+    await expect(
+      executeWalletCalls(
+        {
+          calls: [{ data: "0x", to: target }],
+          network: "mainnet",
+        },
+        dependencies({ profile, relayActions }),
+      ),
+    ).rejects.toThrow("delegated key has no executable call permissions");
+
+    expect(relayActions.sendCalls).not.toHaveBeenCalled();
+  });
+
+  it("refuses delegated keys with empty call permissions", async () => {
+    const relayActions = fakeRelayActions();
+    const profile = makeProfile({ calls: [] });
+
+    await expect(
+      executeWalletCalls(
+        {
+          calls: [{ data: "0x", to: target }],
+          network: "mainnet",
+        },
+        dependencies({ profile, relayActions }),
+      ),
+    ).rejects.toThrow("delegated key has no executable call permissions");
+
+    expect(relayActions.sendCalls).not.toHaveBeenCalled();
+  });
+
+  it("refuses delegated keys with broad or partial call permissions", async () => {
+    const cases: WalletProfile["keys"][number]["authorizedKey"]["permissions"]["calls"][] =
+      [[{}], [{ to: target }], [{ signature: "transfer(address,uint256)" }]];
+
+    for (const calls of cases) {
+      const relayActions = fakeRelayActions();
+
+      await expect(
+        executeWalletCalls(
+          {
+            calls: [{ data: "0x", to: target }],
+            network: "mainnet",
+          },
+          dependencies({ profile: makeProfile({ calls }), relayActions }),
+        ),
+      ).rejects.toThrow(
+        "delegated key has unsupported broad or partial call permissions",
+      );
+
+      expect(relayActions.sendCalls).not.toHaveBeenCalled();
+    }
+  });
+
+  it("refuses delegated keys with reserved wildcard call sentinels", async () => {
+    const cases = [
+      {
+        calls: [
+          {
+            signature: "transfer(address,uint256)",
+            to: anyAddress,
+          },
+        ],
+        message: "reserved wildcard address",
+      },
+      {
+        calls: [
+          {
+            signature: anyFunctionSelector,
+            to: target,
+          },
+        ],
+        message: "reserved wildcard selector",
+      },
+    ] satisfies {
+      calls: NonNullable<
+        WalletProfile["keys"][number]["authorizedKey"]["permissions"]["calls"]
+      >;
+      message: string;
+    }[];
+
+    for (const testCase of cases) {
+      const relayActions = fakeRelayActions();
+
+      await expect(
+        executeWalletCalls(
+          {
+            calls: [{ data: "0x", to: target }],
+            network: "mainnet",
+          },
+          dependencies({
+            profile: makeProfile({ calls: testCase.calls }),
+            relayActions,
+          }),
+        ),
+      ).rejects.toThrow(testCase.message);
+
+      expect(relayActions.sendCalls).not.toHaveBeenCalled();
+    }
+  });
+
   it("redacts relay failure messages without leaking private key material", async () => {
     const longCalldata = `0x${"aa".repeat(64)}`;
     const relayActions = fakeRelayActions({
@@ -446,6 +552,7 @@ function receiptResponse(): Awaited<
 
 function makeProfile(
   overrides: Partial<{
+    calls: WalletProfile["keys"][number]["authorizedKey"]["permissions"]["calls"];
     expiry: number;
     feeToken: WalletProfile["keys"][number]["authorizedKey"]["feeToken"];
     spend: WalletProfile["keys"][number]["authorizedKey"]["permissions"]["spend"];
@@ -471,7 +578,7 @@ function makeProfile(
             symbol: "ETH",
           },
           permissions: {
-            calls: [
+            calls: overrides.calls ?? [
               {
                 to: target,
                 signature: "transfer(address,uint256)",

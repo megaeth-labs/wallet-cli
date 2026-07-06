@@ -1,17 +1,23 @@
-import { Key } from "porto";
+import { Key } from "@megaeth-labs/wallet-intent";
 
 import type {
   AuthorizedKey,
+  CallPermission,
   HexString,
   WalletKeyRecord,
   WalletProfile,
 } from "../config/profile.js";
+import {
+  assertAllowedCallSignature,
+  assertAllowedCallTarget,
+} from "../config/callPermissions.js";
 import { CliError } from "../errors.js";
 
 export type RelaySessionKey = Key.Secp256k1Key;
 
 type PortoFeeLimit = `${number}` | `${number}.${number}`;
 type PortoPermissions = NonNullable<RelaySessionKey["permissions"]>;
+type ExplicitCallPermission = Required<CallPermission>;
 
 export function sessionKeyFromProfile(profile: WalletProfile): RelaySessionKey {
   const activeKey =
@@ -80,6 +86,7 @@ function toPortoFeeToken(
 function toPortoPermissions(
   permissions: AuthorizedKey["permissions"],
 ): PortoPermissions {
+  const calls = requireExecutableCallPermissions(permissions.calls);
   const portoPermissions: PortoPermissions = {
     spend: permissions.spend.map((spend) => {
       const parsed = parseSpendLimit(spend.limit);
@@ -96,14 +103,39 @@ function toPortoPermissions(
     }),
   };
 
-  if (permissions.calls !== undefined) {
-    portoPermissions.calls = permissions.calls.map((call) => ({
-      ...(call.signature === undefined ? {} : { signature: call.signature }),
-      ...(call.to === undefined ? {} : { to: call.to }),
-    })) as NonNullable<PortoPermissions["calls"]>;
-  }
+  portoPermissions.calls = calls.map((call) => ({
+    signature: call.signature,
+    to: call.to,
+  })) as NonNullable<PortoPermissions["calls"]>;
 
   return portoPermissions;
+}
+
+function requireExecutableCallPermissions(
+  calls: AuthorizedKey["permissions"]["calls"],
+): ExplicitCallPermission[] {
+  if (calls === undefined || calls.length === 0) {
+    throw new CliError(
+      "delegated key has no executable call permissions; create a new key with explicit call scopes using mega moss create-key --allow-call",
+    );
+  }
+
+  return calls.map((call, index) => {
+    const label = `wallet profile call permission ${index + 1}`;
+    if (call.to === undefined || call.signature === undefined) {
+      throw new CliError(
+        "delegated key has unsupported broad or partial call permissions; create a new key with explicit to and signature scopes using mega moss create-key --allow-call",
+      );
+    }
+
+    assertAllowedCallTarget(call.to, `${label} target`);
+    assertAllowedCallSignature(call.signature, `${label} signature`);
+
+    return {
+      signature: call.signature,
+      to: call.to,
+    };
+  });
 }
 
 function parsePortoFeeLimit(value: string): PortoFeeLimit {

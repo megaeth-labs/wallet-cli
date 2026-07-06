@@ -139,11 +139,7 @@ need() {
 
 github_api_get() {
   url="$1"
-  if [ -n "${GITHUB_TOKEN:-}" ]; then
-    curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "$url"
-  else
-    curl -fsSL "$url"
-  fi
+  curl -fsSL "$url"
 }
 
 download() {
@@ -155,11 +151,7 @@ download() {
     return
   fi
 
-  if [ -n "${GITHUB_TOKEN:-}" ]; then
-    curl -fL -H "Authorization: Bearer $GITHUB_TOKEN" "$url" -o "$output"
-  else
-    curl -fL "$url" -o "$output"
-  fi
+  curl -fL "$url" -o "$output"
 }
 
 sha256_file() {
@@ -271,13 +263,33 @@ write_wrapper() {
 
 latest_version() {
   repo="$1"
-  if [ -n "${GITHUB_TOKEN:-}" ]; then
-    curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/$repo/releases/latest"
-  else
-    curl -fsSL "https://api.github.com/repos/$repo/releases/latest"
-  fi |
+  curl -fsSL "https://api.github.com/repos/$repo/releases/latest" |
     sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' |
     head -n 1
+}
+
+version_gt() {
+  awk -v left="$1" -v right="$2" '
+    function split_version(value, parts) {
+      sub(/^v/, "", value)
+      split(value, parts, ".")
+      return parts[1] ~ /^[0-9]+$/ && parts[2] ~ /^[0-9]+$/ && parts[3] ~ /^[0-9]+$/
+    }
+    BEGIN {
+      if (!split_version(left, l) || !split_version(right, r)) {
+        exit 1
+      }
+      for (i = 1; i <= 3; i++) {
+        if (l[i] + 0 > r[i] + 0) {
+          exit 0
+        }
+        if (l[i] + 0 < r[i] + 0) {
+          exit 1
+        }
+      }
+      exit 1
+    }
+  '
 }
 
 install_latest_release() {
@@ -342,7 +354,7 @@ auto_update() {
       v*) ;;
       *) exit 0 ;;
     esac
-    [ "$latest" = "$current_version" ] && exit 0
+    version_gt "$latest" "$current_version" || exit 0
 
     if install_latest_release "$repo" "$asset_prefix" "$latest"; then
       printf 'info: Updated MegaETH MOSS CLI %s -> %s\n' "$current_version" "$latest" >&2

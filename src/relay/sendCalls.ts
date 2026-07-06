@@ -1,5 +1,4 @@
 import * as IntentActions from "@megaeth-labs/wallet-intent";
-import { Account } from "porto";
 import { createClient, defineChain, http, zeroAddress } from "viem";
 import type { Address, Call, Hex } from "viem";
 
@@ -131,7 +130,7 @@ export async function sendRelayCalls(
   });
 
   const receipt = await actions.sendCalls(options.client, {
-    account: Account.from({
+    account: IntentActions.Account.from({
       address: options.accountAddress as Address,
       keys: [options.sessionKey],
     }),
