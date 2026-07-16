@@ -1851,7 +1851,9 @@ async function ensureWallet(page, walletUrl, timeoutMs, webauthn) {
   const terms = page.getByText(/I have read, understood, and agree/);
   if (await terms.isVisible({ timeout: 5_000 }).catch(() => false)) {
     await terms.click();
-    await page.getByRole("button", { name: /^Create Account$/i }).click();
+    await page
+      .getByRole("button", { name: /^(Create|Create Account)$/i })
+      .click();
   }
   const stored = await waitForStoredAccount(page, timeoutMs);
   await webauthn.saveCredentials();
@@ -2940,7 +2942,8 @@ async function assertPermissionScreen(page, timeoutMs, runOptions) {
   );
   await waitForBodyText(
     page,
-    (text) => /Call transfer\(address,uint256\) on 0xfafddb/i.test(text),
+    (text) =>
+      /Call transfer(?:\(address,uint256\))? on 0xfafddb/i.test(text),
     "USDm transfer call permission",
     timeoutMs,
   );
