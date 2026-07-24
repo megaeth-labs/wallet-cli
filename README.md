@@ -1,3 +1,5 @@
+<img width="1362" height="524" alt="image" src="https://github.com/user-attachments/assets/5e46481c-1f03-4585-ab01-5037a714c35b" />
+
 # MegaETH MOSS CLI
 
 Command-line access to a MegaETH MOSS account. Connect your passkey account,
