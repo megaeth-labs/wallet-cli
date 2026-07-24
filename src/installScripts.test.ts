@@ -146,6 +146,7 @@ describe("installer scripts", () => {
     ]);
 
     expect(stdout).toContain("would package release: mega-wallet-cli-v0.1.0");
+    expect(stdout).toContain("would include assets: assets/");
     expect(stdout).toContain(
       "would include installer: scripts/install-release.sh",
     );
@@ -193,6 +194,9 @@ describe("installer scripts", () => {
     expect(packager).toContain("--exclude='._*'");
     expect(packager).toContain(
       'cp "$repo_root/scripts/install-release.sh" "$release_dir/scripts/install-release.sh"',
+    );
+    expect(packager).toContain(
+      'cp -R "$repo_root/assets" "$release_dir/assets"',
     );
   });
 

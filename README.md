@@ -1,4 +1,4 @@
-<img width="1362" height="524" alt="image" src="https://github.com/user-attachments/assets/5e46481c-1f03-4585-ab01-5037a714c35b" />
+<img width="1362" height="524" alt="MOSS terminal banner showing boot system initialized and an ASCII cat" src="./assets/moss-banner.png" />
 
 # MegaETH MOSS CLI
 
