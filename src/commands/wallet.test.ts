@@ -1098,9 +1098,11 @@ describe("wallet status commands", () => {
     });
   });
 
-  it("logs in with device auth and prints the verification code", async () => {
+  it("logs in with device auth and prints a plain QR outside a TTY", async () => {
     const env = await tempEnv();
     const stderr = memoryOutput();
+    let qrOptions: { ansi?: boolean; columns?: number } | undefined;
+    let qrPayload: string | undefined;
 
     const profile = await login(
       {
@@ -1132,21 +1134,608 @@ describe("wallet status commands", () => {
         },
         env,
         now: () => activeNow,
+        renderDeviceQr: (value, options) => {
+          qrOptions = options;
+          qrPayload = value;
+          return "<plain-device-qr>";
+        },
         stderr,
       },
     );
 
     expect(profile.keys).toEqual([]);
-    expect(stderr.text).toContain("Running headless?");
+    expect(stderr.text).toContain(
+      "Scan this QR code or open this link in a browser where your wallet is available:",
+    );
+    expect(qrOptions).toEqual({ ansi: false, columns: undefined });
+    expect(qrPayload).toBe("https://wallet.example/cli-auth?code=ABCD-1234");
+    expect(stderr.text).toContain("<plain-device-qr>");
+    expect(stderr.text).not.toMatch(/\b(?:phone|headless)\b/iu);
     expect(stderr.text).toContain("Code: ABCD-1234");
     expect(stderr.text).toContain(
       "Direct link: https://wallet.example/cli-auth?code=ABCD-1234",
+    );
+    expect(stderr.text.indexOf("Direct link:")).toBeLessThan(
+      stderr.text.indexOf("URL:"),
+    );
+    expect(stderr.text.indexOf("Direct link:")).toBeLessThan(
+      stderr.text.indexOf("Code:"),
     );
     await expect(readWalletProfile("mainnet", env)).resolves.toMatchObject({
       accountAddress: "0x1111111111111111111111111111111111111111",
       walletApiUrl: "https://wallet-api.example",
       keys: [],
     });
+  });
+
+  it("prints a QR for the complete device-auth URL on an interactive terminal", async () => {
+    const env = await tempEnv();
+    const stderr = memoryOutput({ columns: 80, isTTY: true });
+    let qrAnsi: boolean | undefined;
+    let qrPayload: string | undefined;
+    let qrColumns: number | undefined;
+
+    await login(
+      {
+        authFlow: "device",
+        network: "mainnet",
+        walletUrl: "https://wallet.example",
+        walletApiUrl: "https://wallet-api.example",
+        relayUrl: "https://relay.example",
+        timeoutMs: 1_000,
+      },
+      {
+        authorizeDeviceLogin: async (options) => {
+          options.onPrompt?.({
+            verificationUri: "https://wallet.example/cli-auth",
+            verificationUriComplete:
+              "https://wallet.example/cli-auth?code=ABCD-1234",
+            userCode: "ABCD-1234",
+            expiresAt: "2026-05-07T00:10:00.000Z",
+          });
+          return {
+            accountAddress: "0x1111111111111111111111111111111111111111",
+            authUrl: "https://wallet.example/cli-auth?code=ABCD-1234",
+            relayUrl: "https://relay.example",
+            walletUrl: "https://wallet.example",
+          };
+        },
+        env,
+        now: () => activeNow,
+        renderDeviceQr: (value, options) => {
+          qrAnsi = options.ansi;
+          qrPayload = value;
+          qrColumns = options.columns;
+          return "<device-qr>";
+        },
+        stderr,
+      },
+    );
+
+    expect(qrAnsi).toBe(true);
+    expect(qrPayload).toBe("https://wallet.example/cli-auth?code=ABCD-1234");
+    expect(qrColumns).toBe(80);
+    expect(stderr.text).toContain(
+      "Scan this QR code or open this link in a browser where your wallet is available:",
+    );
+    expect(stderr.text).toContain("<device-qr>");
+    expect(stderr.text).not.toMatch(/\b(?:phone|headless)\b/iu);
+    expect(stripAnsi(stderr.text)).toContain("Code: ABCD-1234");
+  });
+
+  it("renders a QR through the canonical mega moss device login", async () => {
+    const env = await tempEnv();
+    const stderr = memoryOutput();
+    const stdout = memoryOutput();
+    const qrPayloads: string[] = [];
+    const program = new Command();
+    program.exitOverride();
+    registerWalletCommands(program, {
+      authorizeDeviceLogin: async (options) => {
+        options.onPrompt?.({
+          verificationUri: "https://wallet.example/cli-auth",
+          verificationUriComplete:
+            "https://wallet.example/cli-auth?code=ABCD-1234",
+          userCode: "ABCD-1234",
+          expiresAt: "2026-05-07T00:10:00.000Z",
+        });
+        return {
+          accountAddress: "0x1111111111111111111111111111111111111111",
+          authUrl: "https://wallet.example/cli-auth?code=ABCD-1234",
+          relayUrl: "https://relay.example",
+          walletUrl: "https://wallet.example",
+        };
+      },
+      env,
+      now: () => activeNow,
+      renderDeviceQr: (value, options) => {
+        expect(options).toEqual({ ansi: false, columns: undefined });
+        qrPayloads.push(value);
+        return "<plain-device-qr>";
+      },
+      stderr,
+      stdout,
+    });
+
+    await program.parseAsync([
+      "node",
+      "mega",
+      "moss",
+      "login",
+      "--auth-flow",
+      "device",
+      "--wallet-url",
+      "https://wallet.example",
+      "--wallet-api-url",
+      "https://wallet-api.example",
+      "--relay-url",
+      "https://relay.example",
+    ]);
+
+    expect(qrPayloads).toEqual([
+      "https://wallet.example/cli-auth?code=ABCD-1234",
+    ]);
+    expect(stderr.text).toContain("<plain-device-qr>");
+    expect(stdout.text).toContain("[ok] MOSS wallet connected");
+  });
+
+  it("requires device auth for --qr-file", async () => {
+    const env = await tempEnv();
+
+    await expect(
+      login(
+        {
+          network: "mainnet",
+          qrFile: "./device-auth.png",
+          timeoutMs: 1_000,
+        },
+        { env },
+      ),
+    ).rejects.toThrow("--qr-file requires --auth-flow device");
+  });
+
+  it("parses --qr-file through mega moss and removes it after approval", async () => {
+    const env = await tempEnv();
+    const stderr = memoryOutput();
+    const stdout = memoryOutput();
+    const qrWrites: Array<[value: string, path: string]> = [];
+    const qrRemovals: string[] = [];
+    let qrFileExists = false;
+    let blockQrCalls = 0;
+    const program = new Command();
+    program.exitOverride();
+    registerWalletCommands(program, {
+      authorizeDeviceLogin: async (options) => {
+        options.onPrompt?.({
+          verificationUri: "https://wallet.example/cli-auth",
+          verificationUriComplete:
+            "https://wallet.example/cli-auth?code=ABCD-1234",
+          userCode: "ABCD-1234",
+          expiresAt: "2026-05-07T00:10:00.000Z",
+        });
+        expect(qrFileExists).toBe(true);
+        await Promise.resolve();
+        expect(qrFileExists).toBe(true);
+        return {
+          accountAddress: "0x1111111111111111111111111111111111111111",
+          authUrl: "https://wallet.example/cli-auth?code=ABCD-1234",
+          relayUrl: "https://relay.example",
+          walletUrl: "https://wallet.example",
+        };
+      },
+      env,
+      now: () => activeNow,
+      removeDeviceQrFile: (path) => {
+        expect(qrFileExists).toBe(true);
+        qrFileExists = false;
+        qrRemovals.push(path);
+      },
+      renderDeviceQr: () => {
+        blockQrCalls += 1;
+        return "<device-qr>";
+      },
+      stderr,
+      stdout,
+      writeDeviceQrFile: (value, path) => {
+        qrWrites.push([value, path]);
+        qrFileExists = true;
+        return "/tmp/mega-device-auth.png";
+      },
+    });
+
+    await program.parseAsync([
+      "node",
+      "mega",
+      "moss",
+      "login",
+      "--auth-flow",
+      "device",
+      "--qr-file",
+      "./device-auth.png",
+      "--wallet-url",
+      "https://wallet.example",
+      "--wallet-api-url",
+      "https://wallet-api.example",
+      "--relay-url",
+      "https://relay.example",
+    ]);
+
+    expect(qrWrites).toEqual([
+      ["https://wallet.example/cli-auth?code=ABCD-1234", "./device-auth.png"],
+    ]);
+    expect(qrRemovals).toEqual(["/tmp/mega-device-auth.png"]);
+    expect(qrFileExists).toBe(false);
+    expect(blockQrCalls).toBe(0);
+    expect(stderr.text).toContain(
+      "Scan this QR code or open this link in a browser where your wallet is available:",
+    );
+    expect(stderr.text).toContain("QR image: /tmp/mega-device-auth.png");
+    expect(stderr.text).toContain("URL: https://wallet.example/cli-auth");
+    expect(stderr.text).toContain("Code: ABCD-1234");
+    expect(stderr.text).toContain(
+      "Direct link: https://wallet.example/cli-auth?code=ABCD-1234",
+    );
+    expect(stderr.text).toContain("Expires: 2026-05-07T00:10:00.000Z");
+    expect(stderr.text).not.toContain("<device-qr>");
+    expect(stderr.text).not.toContain("\x1b[");
+    expect(stderr.text).not.toMatch(/\b(?:phone|headless)\b/iu);
+    expect(stdout.text).toContain("[ok] MOSS wallet connected");
+  });
+
+  it("removes the QR file when device authorization fails", async () => {
+    const env = await tempEnv();
+    const qrRemovals: string[] = [];
+    let qrFileExists = false;
+
+    await expect(
+      login(
+        {
+          authFlow: "device",
+          network: "mainnet",
+          qrFile: "./device-auth.png",
+          walletUrl: "https://wallet.example",
+          walletApiUrl: "https://wallet-api.example",
+          relayUrl: "https://relay.example",
+          timeoutMs: 1_000,
+        },
+        {
+          authorizeDeviceLogin: async (options) => {
+            options.onPrompt?.({
+              verificationUri: "https://wallet.example/cli-auth",
+              verificationUriComplete:
+                "https://wallet.example/cli-auth?code=ABCD-1234",
+              userCode: "ABCD-1234",
+              expiresAt: "2026-05-07T00:10:00.000Z",
+            });
+            expect(qrFileExists).toBe(true);
+            throw new Error("device authorization rejected");
+          },
+          env,
+          removeDeviceQrFile: (path) => {
+            expect(qrFileExists).toBe(true);
+            qrFileExists = false;
+            qrRemovals.push(path);
+          },
+          stderr: memoryOutput(),
+          writeDeviceQrFile: () => {
+            qrFileExists = true;
+            return "/tmp/mega-device-auth.png";
+          },
+        },
+      ),
+    ).rejects.toThrow("device authorization rejected");
+
+    expect(qrFileExists).toBe(false);
+    expect(qrRemovals).toEqual(["/tmp/mega-device-auth.png"]);
+  });
+
+  it("keeps JSON and terse stdout stable with --qr-file", async () => {
+    const outputModes = [
+      { flag: "--json", name: "JSON" },
+      { flag: "--terse", name: "terse" },
+    ];
+
+    for (const outputMode of outputModes) {
+      const env = await tempEnv();
+      const stderr = memoryOutput();
+      const stdout = memoryOutput();
+      const program = new Command();
+      program.exitOverride();
+      registerWalletCommands(program, {
+        authorizeDeviceLogin: async (options) => {
+          options.onPrompt?.({
+            verificationUri: "https://wallet.example/cli-auth",
+            verificationUriComplete:
+              "https://wallet.example/cli-auth?code=ABCD-1234",
+            userCode: "ABCD-1234",
+            expiresAt: "2026-05-07T00:10:00.000Z",
+          });
+          return {
+            accountAddress: "0x1111111111111111111111111111111111111111",
+            authUrl: "https://wallet.example/cli-auth?code=ABCD-1234",
+            relayUrl: "https://relay.example",
+            walletUrl: "https://wallet.example",
+          };
+        },
+        env,
+        now: () => activeNow,
+        removeDeviceQrFile: () => undefined,
+        stderr,
+        stdout,
+        writeDeviceQrFile: () => "/tmp/mega-device-auth.png",
+      });
+
+      await program.parseAsync([
+        "node",
+        "mega",
+        "moss",
+        "login",
+        "--auth-flow",
+        "device",
+        "--qr-file",
+        "./device-auth.png",
+        outputMode.flag,
+        "--wallet-url",
+        "https://wallet.example",
+        "--wallet-api-url",
+        "https://wallet-api.example",
+        "--relay-url",
+        "https://relay.example",
+      ]);
+
+      if (outputMode.flag === "--json") {
+        expect(JSON.parse(stdout.text), outputMode.name).toMatchObject({
+          accountAddress: "0x1111111111111111111111111111111111111111",
+          keys: [],
+          network: "mainnet",
+        });
+      } else {
+        expect(stdout.text, outputMode.name).toBe(
+          "mainnet\t0x1111111111111111111111111111111111111111\n",
+        );
+      }
+      expect(stderr.text, outputMode.name).toContain(
+        "QR image: /tmp/mega-device-auth.png",
+      );
+      expect(stderr.text, outputMode.name).not.toContain("\x1b[");
+    }
+  });
+
+  it("does not write a QR file for a cross-origin complete URL", async () => {
+    const env = await tempEnv();
+    const stderr = memoryOutput();
+    let qrRemovals = 0;
+    let qrWrites = 0;
+
+    await login(
+      {
+        authFlow: "device",
+        network: "mainnet",
+        qrFile: "./device-auth.png",
+        walletUrl: "https://wallet.example",
+        walletApiUrl: "https://wallet-api.example",
+        relayUrl: "https://relay.example",
+        timeoutMs: 1_000,
+      },
+      {
+        authorizeDeviceLogin: async (options) => {
+          options.onPrompt?.({
+            verificationUri: "https://wallet.example/cli-auth",
+            verificationUriComplete:
+              "https://other.example/cli-auth?code=ABCD-1234",
+            userCode: "ABCD-1234",
+            expiresAt: "2026-05-07T00:10:00.000Z",
+          });
+          return {
+            accountAddress: "0x1111111111111111111111111111111111111111",
+            authUrl: "https://wallet.example/cli-auth?code=ABCD-1234",
+            relayUrl: "https://relay.example",
+            walletUrl: "https://wallet.example",
+          };
+        },
+        env,
+        removeDeviceQrFile: () => {
+          qrRemovals += 1;
+        },
+        stderr,
+        writeDeviceQrFile: () => {
+          qrWrites += 1;
+          return "/tmp/mega-device-auth.png";
+        },
+      },
+    );
+
+    expect(qrWrites).toBe(0);
+    expect(qrRemovals).toBe(0);
+    expect(stderr.text).toContain(
+      "QR image unavailable; use the direct link or code below.",
+    );
+    expect(stderr.text).not.toContain("QR image: /tmp/mega-device-auth.png");
+  });
+
+  it("documents --qr-file on every device-auth command", () => {
+    const program = new Command();
+    registerWalletCommands(program);
+    const moss = program.commands.find((command) => command.name() === "moss");
+
+    expect(moss).toBeDefined();
+    for (const commandName of ["login", "create-key", "revoke"]) {
+      const command = moss!.commands.find(
+        (candidate) => candidate.name() === commandName,
+      );
+      expect(command?.helpInformation()).toContain("--qr-file <path>");
+    }
+  });
+
+  it("keeps device auth usable when QR rendering fails", async () => {
+    const env = await tempEnv();
+    const stderr = memoryOutput({ columns: 80, isTTY: true });
+
+    await login(
+      {
+        authFlow: "device",
+        network: "mainnet",
+        walletUrl: "https://wallet.example",
+        walletApiUrl: "https://wallet-api.example",
+        relayUrl: "https://relay.example",
+        timeoutMs: 1_000,
+      },
+      {
+        authorizeDeviceLogin: async (options) => {
+          options.onPrompt?.({
+            verificationUri: "https://wallet.example/cli-auth",
+            verificationUriComplete:
+              "https://wallet.example/cli-auth?code=ABCD-1234",
+            userCode: "ABCD-1234",
+            expiresAt: "2026-05-07T00:10:00.000Z",
+          });
+          return {
+            accountAddress: "0x1111111111111111111111111111111111111111",
+            authUrl: "https://wallet.example/cli-auth?code=ABCD-1234",
+            relayUrl: "https://relay.example",
+            walletUrl: "https://wallet.example",
+          };
+        },
+        env,
+        renderDeviceQr: () => {
+          throw new Error("renderer unavailable");
+        },
+        stderr,
+      },
+    );
+
+    expect(stderr.text).toContain(
+      "Open this link in a browser where your wallet is available:",
+    );
+    expect(stderr.text).toContain("Code");
+    expect(stderr.text).toContain("ABCD-1234");
+    expect(stderr.text).not.toContain("Scan this QR code");
+    expect(stderr.text).not.toMatch(/\b(?:phone|headless)\b/iu);
+  });
+
+  it("renders plain device-auth QR output when ANSI is unavailable", async () => {
+    const cases: Array<{
+      env?: NodeJS.ProcessEnv;
+      isTTY: boolean;
+      name: string;
+    }> = [
+      { isTTY: false, name: "non-TTY" },
+      { env: { CI: "1" }, isTTY: true, name: "CI" },
+      { env: { NO_COLOR: "1" }, isTTY: true, name: "NO_COLOR" },
+      { env: { TERM: "dumb" }, isTTY: true, name: "dumb terminal" },
+    ];
+
+    for (const testCase of cases) {
+      const env = Object.assign(await tempEnv(), testCase.env);
+      const stderr = memoryOutput({ columns: 80, isTTY: testCase.isTTY });
+      let qrOptions: { ansi?: boolean; columns?: number } | undefined;
+      let qrPayload: string | undefined;
+
+      await login(
+        {
+          authFlow: "device",
+          network: "mainnet",
+          walletUrl: "https://wallet.example",
+          walletApiUrl: "https://wallet-api.example",
+          relayUrl: "https://relay.example",
+          timeoutMs: 1_000,
+        },
+        {
+          authorizeDeviceLogin: async (options) => {
+            options.onPrompt?.({
+              verificationUri: "https://wallet.example/cli-auth",
+              verificationUriComplete:
+                "https://wallet.example/cli-auth?code=ABCD-1234",
+              userCode: "ABCD-1234",
+              expiresAt: "2026-05-07T00:10:00.000Z",
+            });
+            return {
+              accountAddress: "0x1111111111111111111111111111111111111111",
+              authUrl: "https://wallet.example/cli-auth?code=ABCD-1234",
+              relayUrl: "https://relay.example",
+              walletUrl: "https://wallet.example",
+            };
+          },
+          env,
+          renderDeviceQr: (value, options) => {
+            qrOptions = options;
+            qrPayload = value;
+            return "<device-qr>";
+          },
+          stderr,
+        },
+      );
+
+      expect(qrOptions?.ansi, testCase.name).toBe(false);
+      expect(qrOptions?.columns, testCase.name).toBe(80);
+      expect(qrPayload, testCase.name).toBe(
+        "https://wallet.example/cli-auth?code=ABCD-1234",
+      );
+      expect(stderr.text, testCase.name).toContain("ABCD-1234");
+      expect(stderr.text, testCase.name).toContain("<device-qr>");
+      expect(stderr.text, testCase.name).not.toContain("\x1b[");
+    }
+  });
+
+  it("omits terminal QR output for machine modes and untrusted URLs", async () => {
+    const cases: Array<{
+      completeUrl?: string;
+      name: string;
+      options?: { json?: boolean; terse?: boolean };
+    }> = [
+      { name: "JSON", options: { json: true } },
+      { name: "terse", options: { terse: true } },
+      {
+        completeUrl: "https://other.example/cli-auth?code=ABCD-1234",
+        name: "verification origin mismatch",
+      },
+    ];
+
+    for (const testCase of cases) {
+      const env = await tempEnv();
+      const stderr = memoryOutput({ columns: 80, isTTY: true });
+      let qrCalls = 0;
+
+      await login(
+        {
+          authFlow: "device",
+          network: "mainnet",
+          walletUrl: "https://wallet.example",
+          walletApiUrl: "https://wallet-api.example",
+          relayUrl: "https://relay.example",
+          timeoutMs: 1_000,
+          ...testCase.options,
+        },
+        {
+          authorizeDeviceLogin: async (options) => {
+            options.onPrompt?.({
+              verificationUri: "https://wallet.example/cli-auth",
+              verificationUriComplete:
+                testCase.completeUrl ??
+                "https://wallet.example/cli-auth?code=ABCD-1234",
+              userCode: "ABCD-1234",
+              expiresAt: "2026-05-07T00:10:00.000Z",
+            });
+            return {
+              accountAddress: "0x1111111111111111111111111111111111111111",
+              authUrl: "https://wallet.example/cli-auth?code=ABCD-1234",
+              relayUrl: "https://relay.example",
+              walletUrl: "https://wallet.example",
+            };
+          },
+          env,
+          renderDeviceQr: () => {
+            qrCalls += 1;
+            return "<device-qr>";
+          },
+          stderr,
+        },
+      );
+
+      expect(qrCalls, testCase.name).toBe(0);
+      expect(stderr.text, testCase.name).toContain("ABCD-1234");
+      expect(stderr.text, testCase.name).not.toContain("<device-qr>");
+    }
   });
 
   it("uses --config-dir ahead of the dependency environment", async () => {

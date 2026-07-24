@@ -72,6 +72,8 @@ import { CliError } from "../errors.js";
 import { compactAddress, formatBulletLines, toJson } from "../output.js";
 import { readSpendInfos, type DelegatedSpendInfo } from "../relay/spendInfo.js";
 import { renderLoginLogo } from "../terminal/logo.js";
+import { renderTerminalQr } from "../terminal/qr.js";
+import { removeQrPng, writeQrPng } from "../terminal/qrPng.js";
 import {
   createTerminalStyle,
   formatTerminalFieldLines,
@@ -91,6 +93,7 @@ type LoginCommandOptions = ConfigDirCommandOptions & {
   walletUrl?: string;
   walletApiUrl?: string;
   relayUrl?: string;
+  qrFile?: string;
   timeoutMs: number;
   json?: boolean;
   terse?: boolean;
@@ -121,6 +124,7 @@ type KeyCommandOptions = StatusCommandOptions & {
   browser?: boolean;
   feeToken?: string;
   noBrowser?: boolean;
+  qrFile?: string;
   timeoutMs?: number;
   walletUrl?: string;
   walletApiUrl?: string;
@@ -156,6 +160,9 @@ export type WalletCommandDependencies = {
   revokeKey?: typeof runLoopbackRevoke;
   readSpendInfos?: typeof readSpendInfos;
   readTokenMetadata?: TokenMetadataReader;
+  removeDeviceQrFile?: typeof removeQrPng;
+  renderDeviceQr?: typeof renderTerminalQr;
+  writeDeviceQrFile?: typeof writeQrPng;
   stderr?: OutputWriter;
   stdout?: OutputWriter;
   transfer?: TransferCommandDependencies;
@@ -248,6 +255,10 @@ export function registerWalletSubcommands(
     .addOption(walletApiUrlOption())
     .option("--relay-url <url>", "MegaETH relay URL")
     .option(
+      "--qr-file <path>",
+      "write a temporary device-auth QR PNG for agent attachment",
+    )
+    .option(
       "--timeout-ms <ms>",
       "loopback authorization timeout",
       parsePositiveInteger,
@@ -323,6 +334,10 @@ export function registerWalletSubcommands(
     .option("--wallet-url <url>", "wallet UI URL")
     .addOption(walletApiUrlOption())
     .option("--relay-url <url>", "MegaETH relay URL")
+    .option(
+      "--qr-file <path>",
+      "write a temporary device-auth QR PNG for agent attachment",
+    )
     .option("--from <key>", "copy permissions from an existing key")
     .option("--label <label>", "human-readable key label")
     .option(
@@ -398,6 +413,10 @@ Examples:
     )
     .option("--wallet-url <url>", "wallet UI URL")
     .addOption(walletApiUrlOption())
+    .option(
+      "--qr-file <path>",
+      "write a temporary device-auth QR PNG for agent attachment",
+    )
     .option(
       "--fee-token <symbol>",
       "relay payment token for this revoke transaction",
@@ -480,6 +499,7 @@ export async function login(
   const walletApiUrl = options.walletApiUrl ?? chainConfig.walletApiUrl;
   const relayUrl = options.relayUrl ?? chainConfig.relayUrl;
   const authFlow = parseAuthFlow(options.authFlow);
+  assertDeviceQrOptions(options, authFlow);
 
   assertHttpUrl(walletUrl, "wallet-url must be an HTTP(S) URL");
   assertHttpUrl(walletApiUrl, "wallet-api-url must be an HTTP(S) URL");
@@ -522,17 +542,20 @@ async function loginWithDeviceAuth(input: {
   options: LoginCommandOptions;
   dependencies: WalletCommandDependencies;
 }): Promise<WalletProfile> {
-  const result = await (
-    input.dependencies.authorizeDeviceLogin ?? authorizeDeviceLogin
-  )({
-    network: input.network,
-    walletUrl: input.walletUrl,
-    walletApiUrl: input.walletApiUrl,
-    relayUrl: input.relayUrl,
-    timeoutMs: input.timeoutMs,
-    now: input.now,
-    onPrompt: makeDevicePromptRenderer(input.options, input.dependencies),
-  });
+  const result = await runWithDevicePrompt(
+    input.options,
+    input.dependencies,
+    (onPrompt) =>
+      (input.dependencies.authorizeDeviceLogin ?? authorizeDeviceLogin)({
+        network: input.network,
+        walletUrl: input.walletUrl,
+        walletApiUrl: input.walletApiUrl,
+        relayUrl: input.relayUrl,
+        timeoutMs: input.timeoutMs,
+        now: input.now,
+        onPrompt,
+      }),
+  );
   const timestamp = input.now.toISOString();
 
   return parseWalletProfile({
@@ -802,6 +825,7 @@ export async function runWalletCreateKey(
     options.walletApiUrl ?? profile.walletApiUrl ?? chainConfig.walletApiUrl;
   const relayUrl = options.relayUrl ?? profile.relayUrl;
   const authFlow = parseAuthFlow(options.authFlow);
+  assertDeviceQrOptions(options, authFlow);
   assertHttpUrl(walletUrl, "wallet-url must be an HTTP(S) URL");
   assertHttpUrl(walletApiUrl, "wallet-api-url must be an HTTP(S) URL");
   assertHttpUrl(relayUrl, "relay-url must be an HTTP(S) URL");
@@ -814,17 +838,19 @@ export async function runWalletCreateKey(
   );
   const authorization =
     authFlow === "device"
-      ? await (dependencies.authorizeDeviceKey ?? authorizeDeviceKey)({
-          network,
-          permissionRequest,
-          existingAccountAddress: profile.accountAddress,
-          walletUrl,
-          walletApiUrl,
-          relayUrl,
-          timeoutMs: options.timeoutMs,
-          now: getNow(dependencies),
-          onPrompt: makeDevicePromptRenderer(options, dependencies),
-        })
+      ? await runWithDevicePrompt(options, dependencies, (onPrompt) =>
+          (dependencies.authorizeDeviceKey ?? authorizeDeviceKey)({
+            network,
+            permissionRequest,
+            existingAccountAddress: profile.accountAddress,
+            walletUrl,
+            walletApiUrl,
+            relayUrl,
+            timeoutMs: options.timeoutMs,
+            now: getNow(dependencies),
+            onPrompt,
+          }),
+        )
       : await (dependencies.authorizeKey ?? authorizeLoopbackKey)({
           network,
           permissionRequest,
@@ -933,6 +959,7 @@ export async function runWalletRevoke(
 
   const walletUrl = options.walletUrl ?? profile.walletUrl;
   const authFlow = parseAuthFlow(options.authFlow);
+  assertDeviceQrOptions(options, authFlow);
   assertHttpUrl(walletUrl, "wallet-url must be an HTTP(S) URL");
   const walletApiUrl =
     options.walletApiUrl ??
@@ -948,15 +975,17 @@ export async function runWalletRevoke(
   );
   const revocation =
     authFlow === "device"
-      ? await (dependencies.authorizeDeviceRevoke ?? authorizeDeviceRevoke)({
-          network,
-          walletApiUrl,
-          accountAddress: profile.accountAddress,
-          accessAddress: key.accessAddress,
-          feeToken,
-          timeoutMs: options.timeoutMs,
-          onPrompt: makeDevicePromptRenderer(options, dependencies),
-        })
+      ? await runWithDevicePrompt(options, dependencies, (onPrompt) =>
+          (dependencies.authorizeDeviceRevoke ?? authorizeDeviceRevoke)({
+            network,
+            walletApiUrl,
+            accountAddress: profile.accountAddress,
+            accessAddress: key.accessAddress,
+            feeToken,
+            timeoutMs: options.timeoutMs,
+            onPrompt,
+          }),
+        )
       : await (dependencies.revokeKey ?? runLoopbackRevoke)({
           network,
           accountAddress: profile.accountAddress,
@@ -1657,6 +1686,15 @@ function parseAuthFlow(value: string | undefined): AuthFlow {
   return flow;
 }
 
+function assertDeviceQrOptions(
+  options: { qrFile?: string },
+  authFlow: AuthFlow,
+): void {
+  if (options.qrFile !== undefined && authFlow !== "device") {
+    throw new CliError("--qr-file requires --auth-flow device");
+  }
+}
+
 function authFlowOption(): Option {
   return new Option(
     "--auth-flow <flow>",
@@ -1759,28 +1797,151 @@ function shouldOpenBrowser(options: {
   return options.noBrowser !== true && options.browser !== false;
 }
 
-function makeDevicePromptRenderer(
-  options: { json?: boolean; terse?: boolean },
+async function runWithDevicePrompt<Result>(
+  options: {
+    json?: boolean;
+    qrFile?: string;
+    terse?: boolean;
+  },
   dependencies: WalletCommandDependencies,
-): (prompt: AuthorizationPrompt) => void {
-  return (prompt) => {
-    const stderr = getStderr(dependencies);
-    const style = stderrStyle(options, dependencies);
-    stderr.write(
-      [
-        style.strong("Running headless? Go to this URL and enter this code:"),
-        "",
-        `${style.dim("URL")}: ${style.accent(prompt.verificationUri)}`,
-        `${style.dim("Code")}: ${style.accent(prompt.userCode)}`,
-        `${style.dim("Direct link")}: ${style.accent(prompt.verificationUriComplete)}`,
-        `${style.dim("Expires")}: ${prompt.expiresAt}`,
-        "",
-        "Waiting for approval...",
-      ]
-        .join("\n")
-        .concat("\n"),
-    );
+  run: (onPrompt: (prompt: AuthorizationPrompt) => void) => Promise<Result>,
+): Promise<Result> {
+  const promptSession = makeDevicePromptSession(options, dependencies);
+  const cleanupOnExit = (): void => promptSession.cleanup();
+  if (options.qrFile !== undefined) {
+    process.once("exit", cleanupOnExit);
+  }
+  try {
+    return await run(promptSession.onPrompt);
+  } finally {
+    if (options.qrFile !== undefined) {
+      process.off("exit", cleanupOnExit);
+    }
+    promptSession.cleanup();
+  }
+}
+
+function makeDevicePromptSession(
+  options: {
+    json?: boolean;
+    qrFile?: string;
+    terse?: boolean;
+  },
+  dependencies: WalletCommandDependencies,
+): {
+  cleanup: () => void;
+  onPrompt: (prompt: AuthorizationPrompt) => void;
+} {
+  let createdQrFile: string | undefined;
+
+  return {
+    cleanup: () => {
+      if (createdQrFile === undefined) {
+        return;
+      }
+      const qrFile = createdQrFile;
+      createdQrFile = undefined;
+      try {
+        (dependencies.removeDeviceQrFile ?? removeQrPng)(qrFile);
+      } catch {
+        // The QR contains only a short-lived verification URL. Cleanup is best effort.
+      }
+    },
+    onPrompt: (prompt) => {
+      const stderr = getStderr(dependencies);
+      const style = stderrStyle(options, dependencies);
+      const verificationHost = getVerificationHost(prompt);
+      let qr: string | undefined;
+      let qrFileUnavailable = false;
+
+      if (options.qrFile !== undefined) {
+        if (verificationHost === undefined) {
+          qrFileUnavailable = true;
+        } else {
+          try {
+            createdQrFile = (dependencies.writeDeviceQrFile ?? writeQrPng)(
+              prompt.verificationUriComplete,
+              options.qrFile,
+            );
+          } catch {
+            qrFileUnavailable = true;
+          }
+        }
+      } else if (!options.json && !options.terse && verificationHost) {
+        try {
+          qr = (dependencies.renderDeviceQr ?? renderTerminalQr)(
+            prompt.verificationUriComplete,
+            {
+              ansi: style.enabled,
+              columns: stderr.columns,
+            },
+          );
+        } catch {
+          // QR rendering is an optional convenience. Keep text auth usable.
+        }
+      }
+
+      stderr.write(
+        [
+          ...(createdQrFile
+            ? [
+                style.strong(
+                  "Scan this QR code or open this link in a browser where your wallet is available:",
+                ),
+                "",
+                `${style.dim("QR image")}: ${style.accent(createdQrFile)}`,
+                "",
+              ]
+            : qr
+              ? [
+                  style.strong(
+                    "Scan this QR code or open this link in a browser where your wallet is available:",
+                  ),
+                  "",
+                  qr,
+                  "",
+                ]
+              : [
+                  ...(qrFileUnavailable
+                    ? [
+                        "QR image unavailable; use the direct link or code below.",
+                        "",
+                      ]
+                    : []),
+                  style.strong(
+                    "Open this link in a browser where your wallet is available:",
+                  ),
+                  "",
+                ]),
+          `${style.dim("Direct link")}: ${style.accent(prompt.verificationUriComplete)}`,
+          `${style.dim("URL")}: ${style.accent(prompt.verificationUri)}`,
+          `${style.dim("Code")}: ${style.accent(prompt.userCode)}`,
+          `${style.dim("Expires")}: ${prompt.expiresAt}`,
+          "",
+          "Waiting for approval...",
+        ]
+          .join("\n")
+          .concat("\n"),
+      );
+    },
   };
+}
+
+function getVerificationHost(prompt: AuthorizationPrompt): string | undefined {
+  try {
+    const verificationUrl = new URL(prompt.verificationUri);
+    const completeUrl = new URL(prompt.verificationUriComplete);
+    if (
+      (completeUrl.protocol !== "https:" && completeUrl.protocol !== "http:") ||
+      completeUrl.origin !== verificationUrl.origin
+    ) {
+      return undefined;
+    }
+
+    return completeUrl.host;
+  } catch {
+    return undefined;
+  }
 }
 
 function getStdout(dependencies: WalletCommandDependencies): OutputWriter {

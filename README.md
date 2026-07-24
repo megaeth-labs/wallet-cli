@@ -141,8 +141,27 @@ Compact tab-delimited output:
 mega moss whoami --terse
 ```
 
-Use `--json` or `--terse` for scripts and agents. Human mode may include
-terminal color or login helpers when attached to a TTY.
+Use `--json` or `--terse` for noninteractive inspection and scripting. Human
+mode may include terminal color or login helpers. Human device-code
+authorization prints a terminal QR on stderr by default, including in a chat
+shell or other non-TTY output. Every QR presentation uses the same
+channel-neutral instruction:
+
+> Scan this QR code or open this link in a browser where your wallet is
+> available.
+
+Eligible terminals use ANSI contrast; other human-output contexts use plain
+Unicode. `--json` and `--terse` omit the terminal QR so their output remains
+plain and stable. Supplying `--qr-file` selects the image handoff described
+below instead of relying on terminal QR text.
+
+`--qr-file <absolute-path.png>` writes a temporary mode-`0600` PNG for a caller
+that can attach it as one stable, user-visible image. The CLI removes the file
+when authorization finishes normally. A forced process kill may leave the
+mode-`0600` file behind; it contains only the soon-expired verification URL and
+should be deleted. `--qr-file` requires `--auth-flow device` and may be combined
+with `--json` or `--terse`: the QR path and auth prompt stay on stderr, while
+final command output stays plain on stdout.
 
 ## Commands
 
@@ -155,15 +174,49 @@ mega moss login
 Connects the local CLI profile to your MOSS account. Browser authorization uses
 same-machine loopback. Normally let the CLI open the browser; use
 `--no-browser` only when you need to copy the authorization URL manually.
-For headless or different-machine approval, use:
+When approval should happen in a browser where your wallet is available,
+including on a different device, use:
 
 ```bash
 mega moss login --auth-flow device
 ```
 
-Device auth prints a URL and verification code, then waits for approval in
-MegaETH Wallet. The same `--auth-flow device` option is available for
-`create-key` and `revoke`.
+Device auth says, “Scan this QR code or open this link in a browser where your
+wallet is available.” In human output, it follows that instruction with a QR
+code for the complete verification URL, even when stderr is a chat shell or
+another non-TTY stream. The URL, verification code, direct link, and expiry are
+always printed as a fallback before the CLI waits for approval in MegaETH
+Wallet. The same device flow is available for `create-key` and `revoke`.
+
+Agents should choose the handoff from capabilities they have actually verified,
+not from a harness name or environment variable:
+
+1. For a chat handoff, run device auth in human mode and capture the complete
+   static prompt before presenting any of it. Strip ANSI escape sequences and
+   carriage returns, preserve every remaining space and line break, exclude
+   polling or status lines, and present the neutral instruction plus QR in one
+   fenced `text` block. Do not forward partial QR chunks or interleave
+   “Waiting for approval” output. The chat UI may still render the completed
+   fenced block progressively; the agent cannot guarantee atomic client-side
+   painting.
+2. After the block, always repeat the CLI-supplied direct link as a clickable
+   link and include the user code and expiry so authorization remains possible
+   if the text QR does not scan.
+3. If the agent can attach a local image and has verified that the attachment is
+   visible to the user, it may instead choose a fresh absolute `.png` path and
+   add `--qr-file <absolute-path.png>`. Write the exact neutral QR introduction
+   above, attach the PNG, then show the clickable direct link, code, and expiry.
+4. If neither QR presentation is usable, use `--json` or `--terse` to omit the
+   terminal QR and show “Open this link in a browser where your wallet is
+   available,” followed by the clickable direct link, code, and expiry. Do not
+   claim that a QR was shown.
+
+Run the command as a persistent live process and keep polling that same process
+until the request is approved, rejected, or expires. Raw or collapsed tool
+output and a local file path must not be assumed visible to the user. Never send
+the verification link to an external QR service. `--qr-file` is available on
+device-auth `login`, `create-key`, and `revoke`; its output mode and cleanup
+rules are described above.
 
 If a profile already exists, `login` exits before opening the browser. Use
 `create-key` to add a delegated key, or `logout` to forget the local profile.

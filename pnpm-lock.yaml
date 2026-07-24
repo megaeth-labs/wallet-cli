@@ -21,6 +21,9 @@ importers:
       porto:
         specifier: 0.2.37
         version: 0.2.37(@wagmi/core@3.4.9(typescript@5.9.3)(viem@2.54.6(typescript@5.9.3)(zod@4.4.3)))(typescript@5.9.3)(viem@2.54.6(typescript@5.9.3)(zod@4.4.3))
+      uqr:
+        specifier: 0.1.3
+        version: 0.1.3
       viem:
         specifier: 2.54.6
         version: 2.54.6(typescript@5.9.3)(zod@4.4.3)
@@ -539,6 +542,9 @@ packages:
 
   undici-types@7.16.0:
     resolution: {integrity: sha512-Zz+aZWSj8LE6zoxD+xrjh4VfkIG8Ya6LvYkZqtUQGJPZjYl53ypCaUwWqo7eI0x66KBGeRo+mlBEkMSeSZ38Nw==}
+
+  uqr@0.1.3:
+    resolution: {integrity: sha512-0rjE8iEJe4YmT9TOhwsZtqCMRLc5DXZUI2UEYUUg63ikBkqqE5EYWaI0etFe/5KUcmcYwLih2RND1kq+hrUJXA==}
 
   viem@2.54.6:
     resolution: {integrity: sha512-OfybECKJYVmhiNqz+SHhed+O2h6niQ+0Wjg9J0b4bV+/QrvLgjxhfKO7hZqsuK1YtZ/0BErBKy708Zp+cU5T0Q==}
@@ -1108,6 +1114,8 @@ snapshots:
   typescript@5.9.3: {}
 
   undici-types@7.16.0: {}
+
+  uqr@0.1.3: {}
 
   viem@2.54.6(typescript@5.9.3)(zod@4.4.3):
     dependencies:
