@@ -53,7 +53,7 @@ The release install path is repo-owned and deterministic:
   `mega-wallet-cli-<tag>.tar.gz` plus `.sha256`, and
   `mega-wallet-cli-<tag>-install.sh` plus `.sha256`. The archive must include
   `dist/`, production `node_modules/`, `package.json`, `pnpm-lock.yaml`,
-  `SKILL.md`, `references/`, `scripts/install-skill.sh`, and
+  `README.md`, `assets/`, `SKILL.md`, `references/`, `scripts/install-skill.sh`, and
   `scripts/uninstall.sh` so the public installer can install CLI and skill
   without building from source while leaving the documented uninstall path
   available under `current/scripts/uninstall.sh`.
