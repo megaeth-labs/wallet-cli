@@ -139,6 +139,12 @@ auth for `login`, `create-key`, and `revoke` must use the capability-based
 handoff below. If the backend does not expose `/v1/cli-auth/device`, the CLI must
 fail before polling with a clear fallback message.
 
+The wallet may attach a short actionable reason when it rejects or cancels an
+authorization that cannot be approved. Preserve that reason in both loopback
+and device flows. Agents must correct the stated condition or ask the user for
+direction instead of retrying the same authorization unchanged. Do not invent a
+reason for an ordinary cancellation.
+
 When an agent runs device auth, it must choose from capabilities it has actually
 verified, never from a harness name or environment variable:
 

@@ -146,9 +146,13 @@ QR's spaces and newlines exactly. Never create the QR with an external service,
 because that would disclose the short-lived complete verification URL to a
 third party. Do not synthesize or reconstruct a QR.
 
-Do not reuse old authorization URLs or edit their query parameters. If an auth
-command times out, is interrupted, or the browser link stops verifying, rerun
-the command and use the new URL it opens or prints.
+Do not reuse old authorization URLs or edit their query parameters. The wallet
+may reject an authorization with an actionable reason, such as an unavailable
+fee token or mismatched wallet account. Treat that reason as terminal for the
+current request: correct the stated condition or ask the user what to do, and
+do not rerun the same authorization unchanged. If a request genuinely expires
+or is interrupted without an actionable rejection reason, start one fresh
+request and use only its new URL or code.
 
 For both browser-opened and `--no-browser` authorization flows, pass
 `--timeout-ms 300000` when passkey approval may take longer than the default
@@ -221,6 +225,14 @@ movement. If either fee option is present and no `--spend-limit` is supplied,
 the CLI requests fee spend capacity but no workflow spend rows. Supported
 shorthand fee-token symbols are `ETH`, `USDM`, `USDT0`, and `MEGA` on mainnet,
 and `ETH`, `USDM`, and `TST` on testnet.
+
+Before selecting a non-default fee token with `--fee-token` or a custom
+permission file's `feeToken`, use read-only balance inspection to verify that
+the wallet currently holds enough of that token for the expected relay fees.
+A supported fee-token symbol is not evidence that the wallet is funded with
+it. Do not select a workflow input or output token merely because the workflow
+uses or may acquire it later. If sufficient current balance cannot be verified,
+leave fee-token selection at the CLI default.
 
 Relay fees use delegated-key fee metadata plus relay/account enforcement, while
 workflow token/native movement uses `permissions.spend`. Future `execute` and

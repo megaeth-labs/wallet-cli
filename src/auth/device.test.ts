@@ -168,6 +168,44 @@ describe("device auth helpers", () => {
     expect(sleeps).toEqual([1_000, 2_000, 4_000]);
   });
 
+  it("surfaces an actionable device rejection reason", async () => {
+    const client = makeClient({
+      token: async () => ({
+        status: "access_denied",
+        error:
+          "\u001b[31mSelected fee token\u001b[0m\n\tis unavailable in this wallet.\u202e",
+      }),
+    });
+
+    await expect(
+      pollDeviceApproval(client, {
+        deviceCode: "device-secret",
+        codeVerifier: "verifier-secret",
+        intervalSeconds: 1,
+        timeoutMs: 30_000,
+        sleep: async () => undefined,
+      }),
+    ).rejects.toThrow(
+      "wallet device authorization was rejected: Selected fee token is unavailable in this wallet.",
+    );
+  });
+
+  it("keeps a device rejection without a reason generic", async () => {
+    const client = makeClient({
+      token: async () => ({ status: "access_denied" }),
+    });
+
+    await expect(
+      pollDeviceApproval(client, {
+        deviceCode: "device-secret",
+        codeVerifier: "verifier-secret",
+        intervalSeconds: 1,
+        timeoutMs: 30_000,
+        sleep: async () => undefined,
+      }),
+    ).rejects.toThrow(/^wallet device authorization was rejected$/);
+  });
+
   it("returns account-only login authorization result", async () => {
     let startRequest: DeviceStartRequest | undefined;
     const prompts: ReturnType<typeof buildAuthorizationPrompt>[] = [];

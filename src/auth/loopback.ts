@@ -19,6 +19,10 @@ import {
 import { CliError } from "../errors.js";
 import { parseAuthorizedKey } from "./authorizedKey.js";
 import { encodePermissions, type CliPermissionRequest } from "./permissions.js";
+import {
+  formatWalletAuthFailure,
+  normalizeWalletAuthReason,
+} from "./reason.js";
 
 export type LoopbackRedirectUri = `http://127.0.0.1:${number}/callback`;
 
@@ -332,8 +336,11 @@ export async function runLoopbackLogin(
     if (callback.status !== "approved") {
       throw new CliError(
         callback.status === "cancelled"
-          ? "wallet login was cancelled"
-          : `wallet login failed${callback.error ? `: ${callback.error}` : ""}`,
+          ? formatWalletAuthFailure(
+              "wallet login was cancelled",
+              callback.error,
+            )
+          : formatWalletAuthFailure("wallet login failed", callback.error),
       );
     }
 
@@ -415,8 +422,14 @@ export async function authorizeLoopbackKey(
     if (callback.status !== "approved") {
       throw new CliError(
         callback.status === "cancelled"
-          ? "wallet authorization was cancelled"
-          : `wallet authorization failed${callback.error ? `: ${callback.error}` : ""}`,
+          ? formatWalletAuthFailure(
+              "wallet authorization was cancelled",
+              callback.error,
+            )
+          : formatWalletAuthFailure(
+              "wallet authorization failed",
+              callback.error,
+            ),
       );
     }
 
@@ -546,8 +559,14 @@ export async function runLoopbackRevoke(
     if (callback.status !== "approved") {
       throw new CliError(
         callback.status === "cancelled"
-          ? "wallet key revocation was cancelled"
-          : `wallet key revocation failed${callback.error ? `: ${callback.error}` : ""}`,
+          ? formatWalletAuthFailure(
+              "wallet key revocation was cancelled",
+              callback.error,
+            )
+          : formatWalletAuthFailure(
+              "wallet key revocation failed",
+              callback.error,
+            ),
       );
     }
 
@@ -754,7 +773,7 @@ export function parseLoopbackCallback(
       state,
       status,
     };
-    const error = params.get("error");
+    const error = normalizeWalletAuthReason(params.get("error") ?? undefined);
     if (error) {
       callback.error = error;
     }
@@ -805,7 +824,7 @@ export function parseLoopbackLoginCallback(
       state,
       status,
     };
-    const error = params.get("error");
+    const error = normalizeWalletAuthReason(params.get("error") ?? undefined);
     if (error) {
       callback.error = error;
     }
@@ -838,7 +857,7 @@ export function parseLoopbackRevokeCallback(
       state,
       status,
     };
-    const error = params.get("error");
+    const error = normalizeWalletAuthReason(params.get("error") ?? undefined);
     if (error) {
       callback.error = error;
     }

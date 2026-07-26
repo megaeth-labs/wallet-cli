@@ -16,6 +16,10 @@ import {
 import { parseAuthorizedKey } from "./authorizedKey.js";
 import { type CliPermissionRequest } from "./permissions.js";
 import { createPkcePair, createState } from "./pkce.js";
+import {
+  formatWalletAuthFailure,
+  normalizeWalletAuthReason,
+} from "./reason.js";
 
 export type DeviceStartRequest =
   | {
@@ -452,9 +456,10 @@ export async function pollDeviceApproval(
         );
       case "access_denied":
         throw new CliError(
-          response.error === undefined
-            ? "wallet device authorization was rejected"
-            : `wallet device authorization was rejected: ${response.error}`,
+          formatWalletAuthFailure(
+            "wallet device authorization was rejected",
+            response.error,
+          ),
         );
       default:
         assertNever(response);
@@ -502,7 +507,12 @@ export function parseDeviceTokenResponse(value: unknown): DeviceTokenResponse {
     case "access_denied": {
       const denied: DeviceTokenResponse = { status };
       if (value.error !== undefined) {
-        denied.error = requireString(value.error, "error");
+        const error = normalizeWalletAuthReason(
+          requireString(value.error, "error"),
+        );
+        if (error) {
+          denied.error = error;
+        }
       }
       return denied;
     }

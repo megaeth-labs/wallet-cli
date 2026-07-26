@@ -218,6 +218,12 @@ the verification link to an external QR service. `--qr-file` is available on
 device-auth `login`, `create-key`, and `revoke`; its output mode and cleanup
 rules are described above.
 
+When the wallet cannot approve a request, the CLI may include a short reason in
+the terminal error, such as an unavailable fee token or a browser-wallet account
+mismatch. Correct that condition before starting a new authorization; do not
+repeat the same request unchanged. A plain cancellation remains a generic
+cancellation without inferred recovery advice.
+
 If a profile already exists, `login` exits before opening the browser. Use
 `create-key` to add a delegated key, or `logout` to forget the local profile.
 `logout` is local-only and does not revoke keys on-chain.

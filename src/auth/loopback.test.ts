@@ -17,6 +17,7 @@ import {
   deriveDelegatedKeyPair,
   keccak256,
   runLoopbackLogin,
+  runLoopbackRevoke,
   type LoopbackRedirectUri,
 } from "./loopback.js";
 import {
@@ -354,6 +355,160 @@ describe("loopback login", () => {
     ).rejects.toThrow("wallet login was cancelled");
 
     await expect(profileExists("mainnet", env)).resolves.toBe(false);
+  });
+
+  it("surfaces an actionable wallet reason on cancelled login", async () => {
+    const env = await tempEnv();
+
+    await expect(
+      runLoopbackLogin({
+        network: "mainnet",
+        state: testState,
+        env,
+        timeoutMs: 1_000,
+        openBrowser: async (authUrl) => {
+          const url = new URL(authUrl);
+          const callbackUrl = buildLoginCallbackUrl(
+            url.searchParams.get("redirectUri") as LoopbackRedirectUri,
+            {
+              state: testState,
+              status: "cancelled",
+              error:
+                "\u001b[31mSwitch to the wallet account\u001b[0m\n\tconnected to this CLI.\u202e",
+            },
+          );
+
+          const response = await fetch(callbackUrl);
+          expect(response.status).toBe(200);
+        },
+      }),
+    ).rejects.toThrow(
+      "wallet login was cancelled: Switch to the wallet account connected to this CLI.",
+    );
+
+    await expect(profileExists("mainnet", env)).resolves.toBe(false);
+  });
+
+  it("surfaces an actionable wallet reason on cancelled key authorization", async () => {
+    await expect(
+      authorizeLoopbackKey({
+        network: "mainnet",
+        privateKey: testPrivateKey,
+        state: testState,
+        permissionRequest: {
+          ...defaultKeyPermissions(),
+          permissions: {
+            ...defaultKeyPermissions().permissions,
+            calls: [
+              {
+                to: "0x3333333333333333333333333333333333333333",
+                signature: "transfer(address,uint256)",
+              },
+            ],
+          },
+        },
+        timeoutMs: 1_000,
+        openBrowser: async (authUrl) => {
+          const url = new URL(authUrl);
+          const callbackUrl = buildCallbackUrl(
+            url.searchParams.get("redirectUri") as LoopbackRedirectUri,
+            {
+              state: testState,
+              status: "cancelled",
+              error: "Selected fee token is unavailable in this wallet.",
+            },
+          );
+
+          const response = await fetch(callbackUrl);
+          expect(response.status).toBe(200);
+        },
+      }),
+    ).rejects.toThrow(
+      "wallet authorization was cancelled: Selected fee token is unavailable in this wallet.",
+    );
+  });
+
+  it("keeps key authorization cancellation without a reason generic", async () => {
+    await expect(
+      authorizeLoopbackKey({
+        network: "mainnet",
+        privateKey: testPrivateKey,
+        state: testState,
+        permissionRequest: {
+          ...defaultKeyPermissions(),
+          permissions: {
+            ...defaultKeyPermissions().permissions,
+            calls: [
+              {
+                to: "0x3333333333333333333333333333333333333333",
+                signature: "transfer(address,uint256)",
+              },
+            ],
+          },
+        },
+        timeoutMs: 1_000,
+        openBrowser: async (authUrl) => {
+          const url = new URL(authUrl);
+          const response = await fetch(
+            buildCallbackUrl(
+              url.searchParams.get("redirectUri") as LoopbackRedirectUri,
+              { state: testState, status: "cancelled" },
+            ),
+          );
+          expect(response.status).toBe(200);
+        },
+      }),
+    ).rejects.toThrow(/^wallet authorization was cancelled$/);
+  });
+
+  it("surfaces an actionable wallet reason on cancelled key revocation", async () => {
+    await expect(
+      runLoopbackRevoke({
+        network: "mainnet",
+        accountAddress: "0x1111111111111111111111111111111111111111",
+        accessAddress: "0x2222222222222222222222222222222222222222",
+        state: testState,
+        timeoutMs: 1_000,
+        openBrowser: async (authUrl) => {
+          const url = new URL(authUrl);
+          const callbackUrl = buildLoginCallbackUrl(
+            url.searchParams.get("redirectUri") as LoopbackRedirectUri,
+            {
+              state: testState,
+              status: "cancelled",
+              error: "Add the selected fee token before revoking this key.",
+            },
+          );
+
+          const response = await fetch(callbackUrl);
+          expect(response.status).toBe(200);
+        },
+      }),
+    ).rejects.toThrow(
+      "wallet key revocation was cancelled: Add the selected fee token before revoking this key.",
+    );
+  });
+
+  it("keeps key revocation cancellation without a reason generic", async () => {
+    await expect(
+      runLoopbackRevoke({
+        network: "mainnet",
+        accountAddress: "0x1111111111111111111111111111111111111111",
+        accessAddress: "0x2222222222222222222222222222222222222222",
+        state: testState,
+        timeoutMs: 1_000,
+        openBrowser: async (authUrl) => {
+          const url = new URL(authUrl);
+          const response = await fetch(
+            buildLoginCallbackUrl(
+              url.searchParams.get("redirectUri") as LoopbackRedirectUri,
+              { state: testState, status: "cancelled" },
+            ),
+          );
+          expect(response.status).toBe(200);
+        },
+      }),
+    ).rejects.toThrow(/^wallet key revocation was cancelled$/);
   });
 
   it("times out clearly when no callback arrives", async () => {
