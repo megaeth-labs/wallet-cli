@@ -172,10 +172,14 @@ mega moss login
 ```
 
 Connects the local CLI profile to your MOSS account. Browser authorization uses
-same-machine loopback. Normally let the CLI open the browser; use
-`--no-browser` only when you need to copy the authorization URL manually.
-When approval should happen in a browser where your wallet is available,
-including on a different device, use:
+same-machine loopback. The CLI normally opens the browser and prints the
+authorization URL as a fallback while it waits. The legacy `--no-browser` flag
+only suppresses automatic opening and prints that URL immediately; use it when
+that explicit behavior is desired.
+
+Use device auth when the user explicitly requests it or approval must happen in
+a browser that cannot complete the CLI's loopback callback, typically on a
+different machine or device:
 
 ```bash
 mega moss login --auth-flow device

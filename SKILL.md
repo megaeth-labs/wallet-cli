@@ -56,17 +56,39 @@ Release installs check for updates automatically.
 - Use `mega moss call` for read-only `eth_call` workflows.
 - Use `mega moss execute` or `mega moss transfer` only when the user asked
   for a state-changing operation.
+- Bundle an ERC20 `approve` and its consuming contract call in the same
+  `mega moss execute --calls` transaction; the relay resets standalone
+  approvals at the end of a transaction.
 - Prefer `--json` for machine-readable inspection output and `-t` only for
   compact text. Human mode may include TTY-only color or login stderr helpers.
-  When device auth needs a QR, follow the capability-based handoff procedure
-  below. Human device auth prints a terminal QR by default, including in a
-  chat shell or other non-TTY output. `--json` and `--terse` omit that terminal
-  QR. `--qr-file` may be combined with either because its auth prompt and file
-  path remain on stderr.
 
 ## Login And Browser Authorization
 
-Run loopback login on the same machine as the browser:
+### Choose the authorization flow
+
+Default to loopback for `login`, `create-key`, and `revoke`. Use
+`--auth-flow device` only when the user explicitly requests device
+authentication or approval must happen in a browser that cannot complete the
+CLI's `127.0.0.1` callback, typically on another machine or device. Do not
+choose device auth merely to obtain a user-visible URL; loopback prints its
+authorization URL too.
+
+Loopback normally attempts to open the system browser and prints its URL as a
+fallback while waiting. The legacy `--no-browser` flag only suppresses the
+automatic opener and prints the URL immediately; use it when that explicit
+behavior is requested. An opener failure does not invalidate the request or
+require another auth flow: keep the same process running and use its printed
+URL. Switch to device auth only when the same-machine callback cannot be
+completed.
+
+Before starting device auth or presenting any device-auth QR or link, read
+[references/device-auth.md](references/device-auth.md) completely and follow
+its handoff procedure. If the CLI says device-code auth is unavailable, use
+loopback auth or a wallet backend that supports `/v1/cli-auth/device`.
+
+### Loopback login
+
+Run login on the same machine as the approving browser:
 
 ```bash
 mega moss login
@@ -78,73 +100,7 @@ account profile locally. The callback must not contain private keys or
 transferable bearer credentials. Login alone is not enough for writes; create a
 scoped delegated key before `execute` or `transfer`.
 
-Prefer the default browser-opened loopback flow when the browser and CLI run on
-the same machine. Use `--no-browser` only as a fallback when the browser does
-not open automatically or when the user needs a URL to copy manually.
-`--no-browser` is not headless auth; it still uses same-machine loopback auth
-and waits for browser approval.
-
-Use `--auth-flow device` when approval should happen in a browser where the
-user's wallet is available, including a browser on a different device. Human
-output automatically prints a scannable QR code containing the backend-supplied
-`verificationUriComplete`, including in a chat shell or other non-TTY stream.
-Eligible terminals use ANSI contrast and other contexts use plain Unicode. The
-CLI always prints the verification URL, user code, direct link, and expiry as a
-fallback and then polls the wallet API with PKCE until approval. `--json` and
-`--terse` omit the terminal QR. `--no-browser` is unnecessary with device auth.
-If the CLI says device-code auth is unavailable, use loopback auth or a wallet
-backend that supports `/v1/cli-auth/device`.
-
-### Agent-visible device authorization
-
-For `login`, `create-key`, or `revoke` device authorization, every visible QR
-must use exactly this device-neutral instruction:
-
-> Scan this QR code or open this link in a browser where your wallet is
-> available.
-
-Follow this handoff procedure exactly:
-
-1. Determine what the user can actually see. Do not infer capabilities from a
-   harness name or environment variable.
-2. Choose exactly one presentation path:
-   - **Chat text:** Run device auth in human mode and capture the complete static
-     prompt before presenting any part of the QR. Strip ANSI escape sequences
-     and carriage returns, preserve every remaining space and line break, and
-     isolate the neutral instruction plus QR from polling and status output.
-     Present it once inside a single fenced `text` block. Never forward partial
-     QR chunks or interleave “Waiting for approval” output. The chat client may
-     still paint the completed block progressively; the agent cannot guarantee
-     atomic UI rendering.
-   - **Visible image attachment:** If a local image can be attached and that
-     attachment is verified to be visible to the user, choose a fresh absolute
-     `.png` path and add `--qr-file <absolute-path.png>`. When the prompt appears,
-     write the neutral instruction above, attach/display the PNG as one image,
-     then show the CLI-supplied direct link as a clickable link, the code, and
-     the expiry. Never assume that a local path alone is visible.
-   - **Link fallback:** Otherwise, use `--json` or `--terse` to omit the terminal
-     QR. Write “Open this link in a browser where your wallet is available,”
-     then show the clickable direct link, code, and expiry. Do not claim that a
-     QR was shown.
-3. Run the command in a persistent live execution session that streams stderr.
-   Include every normal argument required by that command and keep polling the
-   same session until the request is approved, rejected, or expires. Do not
-   start a replacement authorization merely because the handoff is complete.
-4. Regardless of the QR presentation, always show the CLI-supplied direct link
-   as a clickable link and include the user code and expiry outside the fenced
-   QR block so the user has a reliable fallback.
-
-`--qr-file` requires `--auth-flow device`, writes a temporary mode-`0600` PNG,
-and may be combined with `--json` or `--terse` because its prompt and path remain
-on stderr. The CLI removes the PNG when authorization finishes normally; after
-a forced termination, delete it if it remains. It contains only the soon-expired
-verification URL.
-
-Never reflow a Unicode QR or present it until the complete static block has been
-captured. Strip only ANSI escape sequences and carriage returns; preserve the
-QR's spaces and newlines exactly. Never create the QR with an external service,
-because that would disclose the short-lived complete verification URL to a
-third party. Do not synthesize or reconstruct a QR.
+### Complete authorization safely
 
 Do not reuse old authorization URLs or edit their query parameters. The wallet
 may reject an authorization with an actionable reason, such as an unavailable
@@ -158,14 +114,11 @@ For both browser-opened and `--no-browser` authorization flows, pass
 `--timeout-ms 300000` when passkey approval may take longer than the default
 120 seconds.
 
-Authorization commands that use device auth or `--no-browser` are interactive
-waiting processes. Do not choose `--no-browser` just to monitor auth; use normal
-browser-opened flows first. Before starting a waiting process, make sure your
-execution tool will stream stdout/stderr immediately and keep the session open.
-Capture the prompt, show the required handoff to the user, and continue
-monitoring until the command completes, times out, or the user asks you to stop.
-If you cannot monitor live output, do not start the auth flow; tell the user the
-exact command to run locally instead.
+Authorization commands are interactive waiting processes. Before starting one,
+make sure your execution tool will stream stdout/stderr immediately and keep
+the session open. Continue monitoring the same process until it completes,
+times out, or the user asks you to stop. If you cannot monitor live output, do
+not start the auth flow; tell the user the exact command to run locally instead.
 
 Use login only to connect a wallet profile when none exists. If the CLI reports
 `Wallet already connected to ...`, do not rerun login. Use
@@ -278,10 +231,6 @@ human-readable function signatures. Use raw selectors only when necessary; use
 `0xe0e0e0e0` specifically for native ETH no-calldata transfer scopes and never
 use wildcard/sentinel selectors such as `0x32323232`.
 
-> **ERC20 approvals must be bundled.** On the MegaETH relay, a standalone
-> `approve` is reset at end-of-transaction. Always include `approve` and its
-> consuming call in the same `--calls` array.
-
 Spend permission is not call permission. A key with `calls: []` or omitted
 `permissions.calls` cannot execute relay-backed writes, including native ETH
 transfers, even when it has spend allowance. Do not request `calls: []` and do
@@ -359,13 +308,12 @@ inspection, writes, revoke, fund, and logout commands.
 
 Use `create-key` when no existing key has the requested scope; it opens the
 browser/passkey approval flow and requires explicit call scope unless using
-`--from` or `--permissions`. Add `--auth-flow device` when approval should happen
-in a browser where the user's wallet is available. When an agent handles any
-device-auth `login`, `create-key`, or `revoke`, follow the capability-based
-agent-visible device authorization procedure above. Use `revoke` to revoke a key
-on-chain; the CLI keeps an inactive audit record but removes local private key
-material. Revoke defaults to the key's stored fee token. On revoke,
-`--fee-token` selects the relay payment token for that revoke transaction.
+`--from` or `--permissions`. Follow the authorization-flow selection rules above
+for both `create-key` and `revoke`; read the device-auth reference before using
+that flow. Use `revoke` to revoke a key on-chain; the CLI keeps an inactive audit
+record but removes local private key material. Revoke defaults to the key's
+stored fee token. On revoke, `--fee-token` selects the relay payment token for
+that revoke transaction.
 
 ## Update And Uninstall
 

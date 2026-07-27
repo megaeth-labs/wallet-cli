@@ -314,6 +314,26 @@ describe("installer scripts", () => {
       ),
       "utf8",
     );
+    const codexDeviceAuthReference = await readFile(
+      join(
+        codexHome,
+        "skills",
+        "moss-wallet-cli",
+        "references",
+        "device-auth.md",
+      ),
+      "utf8",
+    );
+    const claudeDeviceAuthReference = await readFile(
+      join(
+        claudeHome,
+        "skills",
+        "moss-wallet-cli",
+        "references",
+        "device-auth.md",
+      ),
+      "utf8",
+    );
 
     expect(codexSkill).toContain("mega moss");
     expect(claudeSkill).toBe(codexSkill);
@@ -321,6 +341,8 @@ describe("installer scripts", () => {
     expect(openclawSkill).toBe(codexSkill);
     expect(codexPermissionsReference).toContain("Permission Requests");
     expect(claudePermissionsReference).toBe(codexPermissionsReference);
+    expect(codexDeviceAuthReference).toContain("Device Authorization Handoff");
+    expect(claudeDeviceAuthReference).toBe(codexDeviceAuthReference);
   });
 
   it("removes legacy mega-wallet-cli skill directories while installing moss-wallet-cli", async () => {
