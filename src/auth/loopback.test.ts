@@ -1,9 +1,10 @@
+import { createECDH } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { encodeFunctionResult } from "viem";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { profileExists, type AuthorizedKey } from "../config/profile.js";
 import { getChainConfig } from "../config/chains.js";
@@ -15,6 +16,7 @@ import {
   buildCliLoginUrl,
   buildCliRevokeUrl,
   deriveDelegatedKeyPair,
+  generateDelegatedKeyPair,
   keccak256,
   runLoopbackLogin,
   runLoopbackRevoke,
@@ -142,6 +144,24 @@ describe("loopback login", () => {
     expect(deriveDelegatedKeyPair(testPrivateKey).accessAddress).toBe(
       "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
     );
+  });
+
+  it("left-pads generated secp256k1 private keys to 32 bytes", () => {
+    const ecdhPrototype = Object.getPrototypeOf(createECDH("secp256k1")) as {
+      getPrivateKey: () => Buffer;
+    };
+    const getPrivateKey = vi
+      .spyOn(ecdhPrototype, "getPrivateKey")
+      .mockReturnValue(Buffer.alloc(31, 1));
+    const privateKey = `0x00${"01".repeat(31)}` as const;
+
+    try {
+      expect(generateDelegatedKeyPair()).toEqual(
+        deriveDelegatedKeyPair(privateKey),
+      );
+    } finally {
+      getPrivateKey.mockRestore();
+    }
   });
 
   it("returns an account profile only after approved state validation", async () => {

@@ -895,8 +895,9 @@ export function parseLoopbackRevokeCallback(
 export function generateDelegatedKeyPair(): DelegatedKeyPair {
   const ecdh = createECDH("secp256k1");
   ecdh.generateKeys();
+  const privateKey = ecdh.getPrivateKey().toString("hex").padStart(64, "0");
 
-  return deriveDelegatedKeyPair(`0x${ecdh.getPrivateKey().toString("hex")}`);
+  return deriveDelegatedKeyPair(`0x${privateKey}`);
 }
 
 export function deriveDelegatedKeyPair(
