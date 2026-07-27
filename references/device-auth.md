@@ -11,35 +11,55 @@ backend-supplied `verificationUriComplete`, including in a chat shell or other
 non-TTY stream, and always provides the URL, user code, direct link, and expiry.
 `--json` and `--terse` omit the terminal QR.
 
-## Present one complete handoff
+## Text chat uses the terminal QR
+
+For any text-capable chat, run device auth in human mode. Do not pass `--json`,
+`--terse`, or `--qr-file`: all three prevent the CLI from emitting the terminal
+QR. This is the standard agent handoff, including in non-TTY chat shells.
+
+`--terse` means compact tab-delimited final output. It is not a headless, chat,
+or QR-presentation mode. On device-auth commands, it suppresses the terminal QR
+just like `--json`, while the direct link, code, and expiry remain on stderr.
 
 Introduce every visible device-auth QR with exactly:
 
 > Scan this QR code or open this link in a browser where your wallet is
 > available.
 
-Choose exactly one presentation path:
-
-1. **Chat text:** Run device auth in human mode and capture the complete static
-   prompt before presenting any part of it. Strip ANSI escape sequences and
-   carriage returns, preserve every remaining space and line break, and exclude
-   polling or status lines. Present the neutral instruction and QR once in a
-   single fenced `text` block. Never forward partial QR chunks or interleave
-   “Waiting for approval” output. The chat client may still paint the completed
-   block progressively; the agent cannot guarantee atomic rendering.
-2. **Visible image attachment:** If a local image can be attached and that
-   attachment is verified to be visible to the user, choose a fresh absolute
-   `.png` path and add `--qr-file <absolute-path.png>`. Write the neutral
-   instruction above, attach or display the PNG as one image, and never assume
-   that a local path alone is visible.
-3. **Link fallback:** Otherwise, use `--json` or `--terse` to omit the terminal
-   QR. Write “Open this link in a browser where your wallet is available,” then
-   show the clickable direct link, code, and expiry. Do not claim that a QR was
-   shown.
+Capture the complete static prompt before presenting any part of it. Strip ANSI
+escape sequences and carriage returns, preserve every remaining space and line
+break, and exclude polling or status lines. Present the neutral instruction and
+QR once in a single fenced `text` block. Never forward partial QR chunks or
+interleave “Waiting for approval” output. The chat client may still paint the
+completed block progressively; the agent cannot guarantee atomic rendering.
 
 After a QR presentation, repeat the CLI-supplied direct link as a clickable
 link and include the user code and expiry outside the fenced block or image so
 the user always has a reliable fallback.
+
+## Advanced host image integration
+
+Do not choose `--qr-file` autonomously. Use it only when the user or host
+integration explicitly requests a PNG and a real attachment or display API has
+already been verified. Shell access, the ability to create or read a file, and
+a printed local path are not image-attachment capability. The CLI only creates
+the file; it does not display or attach it.
+
+For an explicit verified integration, choose a fresh absolute `.png` path and
+add `--qr-file <absolute-path.png>`. Use the host API to attach or display that
+PNG as one image, introduce the visible image with the neutral instruction
+above, then show the clickable direct link, code, and expiry. Do not add
+`--terse` merely because `--qr-file` is present; select the final output format
+separately.
+
+## Link-only fallback
+
+If the interface cannot preserve preformatted text or terminal QR rendering
+fails, provide only the direct link, code, and expiry. Use `--json` or `--terse`
+when terminal QR suppression is intentional, write “Open this link in a browser
+where your wallet is available,” and do not claim that a QR was shown. If the
+user explicitly required a visible QR and no presentation channel works, state
+that limitation instead of treating a local PNG path as success.
 
 ## Keep the request alive
 
@@ -60,8 +80,9 @@ captured. Strip only ANSI escape sequences and carriage returns; preserve all
 other whitespace exactly. Never reconstruct the QR or send its complete URL to
 an external QR service.
 
-`--qr-file` requires `--auth-flow device` and may be combined with `--json` or
-`--terse` because the auth prompt and path remain on stderr. It writes a
-temporary mode-`0600` PNG containing only the soon-expired complete verification
-URL. The CLI removes it when authorization ends normally. After a forced
-termination, delete the PNG if it remains.
+`--qr-file` requires `--auth-flow device`. An explicit host integration may
+combine it with `--json` or `--terse` because the auth prompt and path remain on
+stderr, but neither mode displays the PNG and both suppress the terminal QR. It
+writes a temporary mode-`0600` PNG containing only the soon-expired complete
+verification URL. The CLI removes it when authorization ends normally. After a
+forced termination, delete the PNG if it remains.

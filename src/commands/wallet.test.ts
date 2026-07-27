@@ -1367,9 +1367,13 @@ describe("wallet status commands", () => {
     expect(qrFileExists).toBe(false);
     expect(blockQrCalls).toBe(0);
     expect(stderr.text).toContain(
-      "Scan this QR code or open this link in a browser where your wallet is available:",
+      "QR image file created for an explicit host attachment; it is not displayed or attached here:",
     );
-    expect(stderr.text).toContain("QR image: /tmp/mega-device-auth.png");
+    expect(stderr.text).toContain(
+      "Open this link in a browser where your wallet is available:",
+    );
+    expect(stderr.text).toContain("QR image file: /tmp/mega-device-auth.png");
+    expect(stderr.text).not.toContain("Scan this QR code");
     expect(stderr.text).toContain("URL: https://wallet.example/cli-auth");
     expect(stderr.text).toContain("Code: ABCD-1234");
     expect(stderr.text).toContain(
@@ -1495,8 +1499,9 @@ describe("wallet status commands", () => {
         );
       }
       expect(stderr.text, outputMode.name).toContain(
-        "QR image: /tmp/mega-device-auth.png",
+        "QR image file: /tmp/mega-device-auth.png",
       );
+      expect(stderr.text, outputMode.name).not.toContain("Scan this QR code");
       expect(stderr.text, outputMode.name).not.toContain("\x1b[");
     }
   });
@@ -1550,10 +1555,12 @@ describe("wallet status commands", () => {
     expect(stderr.text).toContain(
       "QR image unavailable; use the direct link or code below.",
     );
-    expect(stderr.text).not.toContain("QR image: /tmp/mega-device-auth.png");
+    expect(stderr.text).not.toContain(
+      "QR image file: /tmp/mega-device-auth.png",
+    );
   });
 
-  it("documents --qr-file on every device-auth command", () => {
+  it("documents advanced QR files and machine-mode QR suppression", () => {
     const program = new Command();
     registerWalletCommands(program);
     const moss = program.commands.find((command) => command.name() === "moss");
@@ -1563,7 +1570,12 @@ describe("wallet status commands", () => {
       const command = moss!.commands.find(
         (candidate) => candidate.name() === commandName,
       );
-      expect(command?.helpInformation()).toContain("--qr-file <path>");
+      const help = command?.helpInformation();
+      const compactHelp = help?.replace(/\s+/gu, " ");
+      expect(help).toContain("--qr-file <path>");
+      expect(compactHelp).toContain("does not display or attach it");
+      expect(help).toContain("--terse");
+      expect(compactHelp).toContain("suppresses terminal device-auth QR");
     }
   });
 

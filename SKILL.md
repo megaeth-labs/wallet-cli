@@ -59,8 +59,9 @@ Release installs check for updates automatically.
 - Bundle an ERC20 `approve` and its consuming contract call in the same
   `mega moss execute --calls` transaction; the relay resets standalone
   approvals at the end of a transaction.
-- Prefer `--json` for machine-readable inspection output and `-t` only for
-  compact text. Human mode may include TTY-only color or login stderr helpers.
+- Prefer `--json` for machine-readable inspection output and `--terse` only for
+  compact tab-delimited output. On device-auth commands, both modes suppress
+  the terminal QR; `--terse` is not a headless or chat-presentation mode.
 
 ## Login And Browser Authorization
 
@@ -80,6 +81,14 @@ behavior is requested. An opener failure does not invalidate the request or
 require another auth flow: keep the same process running and use its printed
 URL. Switch to device auth only when the same-machine callback cannot be
 completed.
+
+For device auth in a text-capable chat, always use human output with none of
+`--json`, `--terse`, or `--qr-file`. Capture the complete terminal QR and
+present it once as preformatted text. This is the standard chat handoff.
+`--qr-file` is an advanced host-integration option that an agent must not choose
+autonomously; use it only when the user or host explicitly requests an image
+file and a real attachment API has already been verified. File access and a
+local path are not attachment capability.
 
 Before starting device auth or presenting any device-auth QR or link, read
 [references/device-auth.md](references/device-auth.md) completely and follow

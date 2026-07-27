@@ -256,7 +256,7 @@ export function registerWalletSubcommands(
     .option("--relay-url <url>", "MegaETH relay URL")
     .option(
       "--qr-file <path>",
-      "write a temporary device-auth QR PNG for agent attachment",
+      "advanced: write a temporary device-auth QR PNG; does not display or attach it",
     )
     .option(
       "--timeout-ms <ms>",
@@ -264,8 +264,11 @@ export function registerWalletSubcommands(
       parsePositiveInteger,
       120_000,
     )
-    .option("--json", "render JSON output")
-    .option("-t, --terse", "render compact text output")
+    .option("--json", "render JSON output; suppresses terminal device-auth QR")
+    .option(
+      "-t, --terse",
+      "render compact text output; suppresses terminal device-auth QR",
+    )
     .action(async (options: LoginCommandOptions) => {
       const profile = await login(options, dependencies);
       const stdout = getStdout(dependencies);
@@ -336,7 +339,7 @@ export function registerWalletSubcommands(
     .option("--relay-url <url>", "MegaETH relay URL")
     .option(
       "--qr-file <path>",
-      "write a temporary device-auth QR PNG for agent attachment",
+      "advanced: write a temporary device-auth QR PNG; does not display or attach it",
     )
     .option("--from <key>", "copy permissions from an existing key")
     .option("--label <label>", "human-readable key label")
@@ -366,8 +369,11 @@ export function registerWalletSubcommands(
       parsePositiveInteger,
       120_000,
     )
-    .option("--json", "render JSON output")
-    .option("-t, --terse", "render compact text output")
+    .option("--json", "render JSON output; suppresses terminal device-auth QR")
+    .option(
+      "-t, --terse",
+      "render compact text output; suppresses terminal device-auth QR",
+    )
     .addHelpText(
       "afterAll",
       `
@@ -415,7 +421,7 @@ Examples:
     .addOption(walletApiUrlOption())
     .option(
       "--qr-file <path>",
-      "write a temporary device-auth QR PNG for agent attachment",
+      "advanced: write a temporary device-auth QR PNG; does not display or attach it",
     )
     .option(
       "--fee-token <symbol>",
@@ -427,8 +433,11 @@ Examples:
       parsePositiveInteger,
       120_000,
     )
-    .option("--json", "render JSON output")
-    .option("-t, --terse", "render compact text output")
+    .option("--json", "render JSON output; suppresses terminal device-auth QR")
+    .option(
+      "-t, --terse",
+      "render compact text output; suppresses terminal device-auth QR",
+    )
     .action(async (key: string, options: KeyCommandOptions) => {
       await runWalletRevoke(key, options, dependencies);
     });
@@ -1886,10 +1895,14 @@ function makeDevicePromptSession(
           ...(createdQrFile
             ? [
                 style.strong(
-                  "Scan this QR code or open this link in a browser where your wallet is available:",
+                  "QR image file created for an explicit host attachment; it is not displayed or attached here:",
                 ),
                 "",
-                `${style.dim("QR image")}: ${style.accent(createdQrFile)}`,
+                `${style.dim("QR image file")}: ${style.accent(createdQrFile)}`,
+                "",
+                style.strong(
+                  "Open this link in a browser where your wallet is available:",
+                ),
                 "",
               ]
             : qr

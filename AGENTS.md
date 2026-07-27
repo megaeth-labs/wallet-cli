@@ -35,13 +35,15 @@ command results belong on stdout. Human device-code auth prints a scannable
 terminal QR for `verificationUriComplete` on stderr by default, including in a
 chat shell or other non-TTY output. Eligible terminals may use ANSI contrast;
 other human-output contexts use plain Unicode. `--json` and `--terse` omit the
-terminal QR. Always retain the URL, user code, direct link, and expiry fallback.
-`--qr-file <absolute-path.png>` writes a temporary mode-`0600` PNG for a verified
-user-visible image handoff; it requires `--auth-flow device` and may coexist with
-`--json` or `--terse` because the prompt and path stay on stderr and final output
-stays stable on stdout. Any terminal text or attached-image QR must be introduced
-with: “Scan this QR code or open this link in a browser where your wallet is
-available.”
+terminal QR. `--terse` is compact final output, not a headless or
+QR-presentation mode. Always retain the URL, user code, direct link, and expiry
+fallback. `--qr-file <absolute-path.png>` is an advanced, explicitly requested
+host-integration option. It writes a temporary mode-`0600` PNG but does not
+display or attach it; a local path is not user-visible. It requires
+`--auth-flow device` and may coexist with `--json` or `--terse` for a verified
+attachment host. Any actually visible terminal-text or attached-image QR must
+be introduced with: “Scan this QR code or open this link in a browser where
+your wallet is available.”
 
 ## Distribution
 
@@ -135,9 +137,9 @@ prints a scannable QR code for the backend-supplied
 It always prints the URL, user code, direct link, and expiry as a fallback, then
 polls the wallet API with PKCE until the wallet UI approves, rejects, or the
 request expires. `--json` and `--terse` omit the terminal QR. Agent-run device
-auth for `login`, `create-key`, and `revoke` must use the capability-based
-handoff below. If the backend does not expose `/v1/cli-auth/device`, the CLI must
-fail before polling with a clear fallback message.
+auth for `login`, `create-key`, and `revoke` must use the text-chat handoff below.
+If the backend does not expose `/v1/cli-auth/device`, the CLI must fail before
+polling with a clear fallback message.
 
 The wallet may attach a short actionable reason when it rejects or cancels an
 authorization that cannot be approved. Preserve that reason in both loopback
@@ -145,27 +147,22 @@ and device flows. Agents must correct the stated condition or ask the user for
 direction instead of retrying the same authorization unchanged. Do not invent a
 reason for an ordinary cancellation.
 
-When an agent runs device auth, it must choose from capabilities it has actually
-verified, never from a harness name or environment variable:
+For a text-capable chat, run device auth in human mode with none of `--json`,
+`--terse`, or `--qr-file`. Capture the complete static prompt before presenting
+any of it. Strip ANSI escape sequences and carriage returns, preserve every
+remaining space and line break, exclude polling or status lines, and present
+the neutral instruction plus QR once in a single fenced `text` block. Never
+forward partial QR chunks or interleave “Waiting for approval” output. The chat
+UI may still paint the completed block progressively; the agent cannot
+guarantee atomic client-side rendering. After the block, repeat the CLI-supplied
+direct link as a clickable link and include the user code and expiry.
 
-1. For a chat handoff, run device auth in human mode and capture the complete
-   static prompt before presenting any of it. Strip ANSI escape sequences and
-   carriage returns, preserve every remaining space and line break, exclude
-   polling or status lines, and present the neutral instruction plus QR once in
-   a single fenced `text` block. Never forward partial QR chunks or interleave
-   “Waiting for approval” output. The chat UI may still paint the completed
-   block progressively; the agent cannot guarantee atomic client-side
-   rendering.
-2. After the block, always repeat the CLI-supplied direct link as a clickable
-   link and include the user code and expiry as a fallback.
-3. If a local image can be attached and that attachment is verified to be
-   visible to the user, choose a fresh absolute `.png` path and add
-   `--qr-file <absolute-path.png>`. Write the exact neutral QR introduction
-   above, attach/display the PNG as one image, then show the clickable direct
-   link, code, and expiry. Never assume a local path alone is visible.
-4. Otherwise, use `--json` or `--terse` to omit the terminal QR. Write “Open
-   this link in a browser where your wallet is available,” then show the
-   clickable direct link, code, and expiry. Do not claim that a QR was shown.
+An agent must not choose `--qr-file` autonomously. Use it only when the user or
+host explicitly requests a PNG and a real attachment/display API has already
+been verified. Shell access, file access, and a local path are not attachment
+capability. If preformatted text cannot be preserved, use `--json` or `--terse`
+for a link-only fallback, state that no QR was shown, and do not treat that as
+success when the task requires a visible QR.
 
 The agent must keep the command in one persistent live session until approval,
 rejection, or expiry. `--qr-file` output must be removed after a forced
@@ -357,17 +354,17 @@ has enough USDM to cover relay fees. Add
 - Device-auth QR codes may encode only the backend-supplied
   `verificationUriComplete`; never encode the device code, PKCE verifier,
   delegated private key, or authorization material.
-- Agent-visible device-auth handoffs must use the verified capability routing
-  above. Capture a complete terminal QR, strip ANSI escapes and carriage
-  returns, preserve its remaining whitespace exactly, and present it once in a
-  fenced `text` block without polling or status output. Actual chat rendering
-  may still stream. Use the mode-`0600` PNG from `--qr-file` only when its
-  attachment is verified visible; otherwise provide the direct link, code, and
-  expiry without claiming a QR was shown. Never reconstruct a QR or disclose
-  the complete verification URL to an external QR-generation service. The CLI
-  must remove a PNG on normal auth completion and make a best-effort
-  process-exit cleanup; a hard kill may leave only a mode-`0600`, soon-expired
-  artifact.
+- Agent-visible device-auth handoffs must use the text-chat procedure above.
+  Capture a complete terminal QR, strip ANSI escapes and carriage returns,
+  preserve its remaining whitespace exactly, and present it once in a fenced
+  `text` block without polling or status output. Actual chat rendering may
+  still stream. `--qr-file` is only for an explicitly requested, verified host
+  attachment integration; the CLI does not display or attach the PNG. Otherwise
+  provide the direct link, code, and expiry without claiming a QR was shown.
+  Never reconstruct a QR or disclose the complete verification URL to an
+  external QR-generation service. The CLI must remove a PNG on normal auth
+  completion and make a best-effort process-exit cleanup; a hard kill may leave
+  only a mode-`0600`, soon-expired artifact.
 - Persist canonical authorization data exactly as approved by the wallet. Treat
   summaries shown by CLI commands as derived output.
 - Keep profile files private to the local user when implementing storage.

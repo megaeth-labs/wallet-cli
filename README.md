@@ -152,16 +152,19 @@ channel-neutral instruction:
 
 Eligible terminals use ANSI contrast; other human-output contexts use plain
 Unicode. `--json` and `--terse` omit the terminal QR so their output remains
-plain and stable. Supplying `--qr-file` selects the image handoff described
-below instead of relying on terminal QR text.
+plain and stable. `--terse` means compact tab-delimited final output; it is not
+a headless, chat, or QR-presentation mode. Do not use either machine mode when
+a user-visible terminal QR is required.
 
-`--qr-file <absolute-path.png>` writes a temporary mode-`0600` PNG for a caller
-that can attach it as one stable, user-visible image. The CLI removes the file
-when authorization finishes normally. A forced process kill may leave the
-mode-`0600` file behind; it contains only the soon-expired verification URL and
-should be deleted. `--qr-file` requires `--auth-flow device` and may be combined
-with `--json` or `--terse`: the QR path and auth prompt stay on stderr, while
-final command output stays plain on stdout.
+`--qr-file <absolute-path.png>` is an advanced host-integration option. It
+writes a temporary mode-`0600` PNG but does not display or attach it. Use it only
+when the caller explicitly requested a PNG and has a verified image-attachment
+API; a local path is not user-visible. The CLI removes the file when
+authorization finishes normally. A forced process kill may leave the file
+behind; it contains only the soon-expired verification URL and should be
+deleted. `--qr-file` requires `--auth-flow device`. An explicit host integration
+may combine it with `--json` or `--terse`, but both modes still suppress the
+terminal QR.
 
 ## Commands
 
@@ -192,35 +195,29 @@ another non-TTY stream. The URL, verification code, direct link, and expiry are
 always printed as a fallback before the CLI waits for approval in MegaETH
 Wallet. The same device flow is available for `create-key` and `revoke`.
 
-Agents should choose the handoff from capabilities they have actually verified,
-not from a harness name or environment variable:
+For a chat handoff, agents must use human mode with none of `--json`, `--terse`,
+or `--qr-file`. Capture the complete static prompt before presenting any of it.
+Strip ANSI escape sequences and carriage returns, preserve every remaining
+space and line break, exclude polling or status lines, and present the neutral
+instruction plus QR in one fenced `text` block. Do not forward partial QR
+chunks or interleave “Waiting for approval” output. The chat UI may still
+render the completed fenced block progressively; the agent cannot guarantee
+atomic client-side painting. After the block, repeat the CLI-supplied direct
+link as a clickable link and include the user code and expiry.
 
-1. For a chat handoff, run device auth in human mode and capture the complete
-   static prompt before presenting any of it. Strip ANSI escape sequences and
-   carriage returns, preserve every remaining space and line break, exclude
-   polling or status lines, and present the neutral instruction plus QR in one
-   fenced `text` block. Do not forward partial QR chunks or interleave
-   “Waiting for approval” output. The chat UI may still render the completed
-   fenced block progressively; the agent cannot guarantee atomic client-side
-   painting.
-2. After the block, always repeat the CLI-supplied direct link as a clickable
-   link and include the user code and expiry so authorization remains possible
-   if the text QR does not scan.
-3. If the agent can attach a local image and has verified that the attachment is
-   visible to the user, it may instead choose a fresh absolute `.png` path and
-   add `--qr-file <absolute-path.png>`. Write the exact neutral QR introduction
-   above, attach the PNG, then show the clickable direct link, code, and expiry.
-4. If neither QR presentation is usable, use `--json` or `--terse` to omit the
-   terminal QR and show “Open this link in a browser where your wallet is
-   available,” followed by the clickable direct link, code, and expiry. Do not
-   claim that a QR was shown.
+Agents must not choose `--qr-file` autonomously. It is reserved for an explicit
+host integration with a previously verified image-attachment API; shell or
+file access is insufficient. If preformatted text cannot be preserved, use a
+link-only fallback and do not claim that a QR was shown. `--json` or `--terse`
+may intentionally suppress the terminal QR for that fallback, but they must not
+be used when the task requires a visible QR.
 
 Run the command as a persistent live process and keep polling that same process
 until the request is approved, rejected, or expires. Raw or collapsed tool
 output and a local file path must not be assumed visible to the user. Never send
-the verification link to an external QR service. `--qr-file` is available on
-device-auth `login`, `create-key`, and `revoke`; its output mode and cleanup
-rules are described above.
+the verification link to an external QR service. The advanced `--qr-file`
+option is available on device-auth `login`, `create-key`, and `revoke`; its
+output mode and cleanup rules are described above.
 
 When the wallet cannot approve a request, the CLI may include a short reason in
 the terminal error, such as an unavailable fee token or a browser-wallet account
