@@ -18,21 +18,26 @@ handoff as a prerequisite, not a summary to provide after the command finishes:
 
 1. In text chat, never invoke `mega moss ... --auth-flow device` directly as a
    foreground shell/tool call. Start it asynchronously in one persistent
-   execution session that yields control while the process remains alive. Use
-   the tool's background/session facility when available; otherwise launch one
-   background supervisor with stdout and stderr redirected to a private
-   temporary log. The supervisor must atomically write a completion/status file
-   after `mega moss` exits.
-2. Inspect the session output immediately. Continue reading based on output
+   execution session that yields control while the process remains alive. The
+   asynchronous boundary must be the execution tool call itself when the tool
+   has a native background/session facility. Enable that facility on the tool
+   invocation and retain the returned task or session ID. Do not simulate it
+   with `setsid`, `nohup`, `disown`, or a trailing shell `&` inside a foreground
+   tool call; a host may keep tracking descendants and withhold control.
+2. Start the complete `mega moss ... --auth-flow device` command exactly once.
+   If its launch does not return control, terminate that request when possible
+   and report the limitation. Never create a second authorization merely
+   because the first process is inaccessible.
+3. Inspect the session output immediately. Continue reading based on output
    readiness until `Waiting for approval...` marks the end of a complete static
    prompt containing the QR plus the URL, user code, direct link, and expiry.
    Never use one blind fixed delay to guess when the prompt is ready. A short
    delay inside a bounded loop is acceptable only when every iteration checks
    the output marker and the completion/status file.
-3. While the CLI is still polling, send the complete handoff in an
+4. While the CLI is still polling, send the complete handoff in an
    assistant-visible message using the presentation rules below. Raw tool
    output, a background log, or a local file path is not user-visible chat.
-4. Only after the user-visible message has been sent, resume waiting on that
+5. Only after the user-visible message has been sent, resume waiting on that
    same execution session for approval, rejection, or expiry.
 
 A URL or QR first presented after approval or command completion is too late
@@ -40,8 +45,28 @@ and is not a successful device-auth handoff. The printable `Code:` field is the
 user code. Never expose the backend device code, PKCE verifier, or other private
 authorization material.
 
+Use the native mechanism exposed by the agent's execution environment:
+
+- In Claude Code, invoke the Bash tool with `run_in_background: true`, then use
+  its task-output facility to read the prompt and later wait for completion.
+- In Codex, configure the execution call to yield promptly, retain the returned
+  live session ID, and poll that same session for prompt and completion output.
+- In another environment, use its equivalent native background task or
+  persistent-session facility.
+
+These are execution-tool options, not flags or shell syntax to append to the
+`mega moss` command. The initial tool invocation must return while the original
+authorization process is still waiting.
+
 If the execution tool has no persistent-session mode, the equivalent portable
-shell sequence is:
+shell sequence below is permitted only after confirming that its foreground
+tool call really returns while the child remains alive. If the host continues
+tracking descendants, do not use this fallback and do not start device auth;
+give the user the exact local command instead. If that behavior is unknown,
+verify it with a harmless non-auth process rather than by creating an
+authorization request.
+
+The portable sequence is:
 
 1. Create a private temporary directory and mode-`0600` output/status files.
 2. Launch the complete `mega moss ... --auth-flow device` command once inside a

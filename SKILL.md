@@ -107,12 +107,25 @@ In text chat, never invoke `mega moss ... --auth-flow device` directly as a
 foreground shell/tool call. Even if that tool says it streams output, its raw
 transcript is not the required assistant-visible handoff, and it may not return
 control until authorization has already finished. Start the command
-asynchronously in one persistent execution instead. Use the execution tool's
-background/session facility when available; otherwise launch one background
-supervisor with stdout and stderr redirected to a private temporary log and
-have it write an atomic completion/status file after `mega moss` exits. Do not
-use `kill -0` alone as the completion condition: an exited child can remain as
-a zombie and still satisfy that check.
+asynchronously in one persistent execution instead. The asynchronous boundary
+must be the execution tool call itself whenever the tool has a native
+background/session facility. For example, set Claude Code's Bash
+`run_in_background` option to `true` and read the returned task with its output
+tool; in Codex, let the execution call yield a live session ID and keep polling
+that same session. Do not put `setsid`, `nohup`, `disown`, or a trailing shell
+`&` inside an otherwise foreground tool call: some hosts keep tracking its
+descendants and will not return control, which deadlocks the user handoff.
+
+Only when no native background/session facility exists, and the tool is known
+to return while a child stays alive, use one background supervisor with stdout
+and stderr redirected to a private temporary log. Have it write an atomic
+completion/status file after `mega moss` exits. Do not use `kill -0` alone as
+the completion condition: an exited child can remain as a zombie and still
+satisfy that check. If neither execution method can return control while the
+request remains alive, do not start device auth; give the user the exact local
+command instead. Start exactly one authorization request. If its launch does
+not return control as expected, terminate that request when possible and report
+the execution limitation; never retry by creating a second request.
 
 Inspect output immediately and wait for the `Waiting for approval...` marker,
 which terminates the complete static prompt. Use output-conditioned polling,
