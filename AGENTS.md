@@ -170,13 +170,16 @@ command completion; a handoff left in tool output or presented afterward is not
 success. In text chat, never invoke `mega moss ... --auth-flow device` directly
 as a foreground shell/tool call, even if the tool claims to stream output.
 Start it asynchronously with the tool's background/session facility, or as one
-background child whose output is captured in a private temporary log. Inspect
-output immediately and use `Waiting for approval...` as the complete-prompt
-marker. Poll on that marker and child state instead of using a blind fixed
-sleep. Return control while the same CLI process remains alive, send the QR,
-clickable direct link, CLI-supplied user code, and expiry in an
-assistant-visible message, and only then make another tool call to wait for
-completion. Never expose the backend device code or PKCE verifier.
+background supervisor whose output is captured in a private temporary log and
+which atomically writes a completion/status file after `mega moss` exits.
+Inspect output immediately and use `Waiting for approval...` as the
+complete-prompt marker. Poll on that marker and the completion file instead of
+using a blind fixed sleep. Return control while the same CLI process remains
+alive, send the QR, clickable direct link, CLI-supplied user code, and expiry in
+an assistant-visible message, and only then make another tool call to wait for
+the completion file. Do not use `kill -0` alone for completion because a zombie
+process still satisfies it. Never expose the backend device code or PKCE
+verifier.
 
 Ordinary browser-opened loopback auth should run in the foreground without
 backgrounding or fixed sleeps. If a loopback URL must be copied into chat, use

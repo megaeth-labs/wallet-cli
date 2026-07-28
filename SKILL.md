@@ -103,7 +103,10 @@ transcript is not the required assistant-visible handoff, and it may not return
 control until authorization has already finished. Start the command
 asynchronously in one persistent execution instead. Use the execution tool's
 background/session facility when available; otherwise launch one background
-child with stdout and stderr redirected to a private temporary log.
+supervisor with stdout and stderr redirected to a private temporary log and
+have it write an atomic completion/status file after `mega moss` exits. Do not
+use `kill -0` alone as the completion condition: an exited child can remain as
+a zombie and still satisfy that check.
 
 Inspect output immediately and wait for the `Waiting for approval...` marker,
 which terminates the complete static prompt. Use output-conditioned polling,
@@ -111,8 +114,9 @@ not a blind fixed sleep. The readiness call must return control while the same
 CLI process remains alive. While authorization is still pending, copy the QR,
 clickable direct link, CLI-supplied user code, and expiry into an
 assistant-visible message. Only after sending that message may you make another
-tool call to wait for completion. A handoff left in tool output or presented
-after approval or command completion is not a successful device-auth handoff.
+tool call to wait for the completion/status file. A handoff left in tool output
+or presented after approval or command completion is not a successful
+device-auth handoff.
 
 Before starting device auth or presenting any device-auth QR or link, read
 [references/device-auth.md](references/device-auth.md) completely and follow

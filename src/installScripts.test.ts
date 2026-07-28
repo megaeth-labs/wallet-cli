@@ -351,6 +351,7 @@ describe("installer scripts", () => {
     expect(codexDeviceAuthReference).toContain(
       "The assistant message must occur between",
     );
+    expect(codexDeviceAuthReference).toContain("Never use\n   `kill -0` alone");
     expect(claudeDeviceAuthReference).toBe(codexDeviceAuthReference);
   });
 

@@ -20,14 +20,15 @@ handoff as a prerequisite, not a summary to provide after the command finishes:
    foreground shell/tool call. Start it asynchronously in one persistent
    execution session that yields control while the process remains alive. Use
    the tool's background/session facility when available; otherwise launch one
-   background child with stdout and stderr redirected to a private temporary
-   log.
+   background supervisor with stdout and stderr redirected to a private
+   temporary log. The supervisor must atomically write a completion/status file
+   after `mega moss` exits.
 2. Inspect the session output immediately. Continue reading based on output
    readiness until `Waiting for approval...` marks the end of a complete static
    prompt containing the QR plus the URL, user code, direct link, and expiry.
    Never use one blind fixed delay to guess when the prompt is ready. A short
    delay inside a bounded loop is acceptable only when every iteration checks
-   the output marker and whether the child is still alive.
+   the output marker and the completion/status file.
 3. While the CLI is still polling, send the complete handoff in an
    assistant-visible message using the presentation rules below. Raw tool
    output, a background log, or a local file path is not user-visible chat.
@@ -43,15 +44,20 @@ If the execution tool has no persistent-session mode, the equivalent portable
 shell sequence is:
 
 1. Create a private temporary directory and mode-`0600` output/status files.
-2. Launch the complete `mega moss ... --auth-flow device` command once as a
-   background child with both output streams redirected to the output file.
+2. Launch the complete `mega moss ... --auth-flow device` command once inside a
+   background supervisor with both output streams redirected to the output
+   file. After `mega moss` exits, the supervisor must write its exit status to a
+   temporary file and atomically rename that file to the final completion path.
 3. In that same tool call, use a bounded condition loop that returns as soon as
    the output contains `Waiting for approval...`, or fails if the child exits
-   first. Do not wait a fixed number of seconds and then read the file once.
+   first according to the completion file. Do not wait a fixed number of
+   seconds and then read the output file once.
 4. Read only the completed static prompt, return control to the agent, and send
    it in assistant-visible chat.
-5. In a later tool call, wait on the recorded child/status until authorization
-   ends, then remove the temporary files.
+5. In a later tool call, wait for the completion file, read the recorded exit
+   status and final output, then remove the temporary files. Never use
+   `kill -0` alone to detect completion: an exited background child can remain
+   as a zombie and keep that check true indefinitely.
 
 The launch/readiness tool call must finish before the authorization process.
 The assistant message must occur between that readiness return and the later
