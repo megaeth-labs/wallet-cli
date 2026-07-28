@@ -59,6 +59,12 @@ Release installs check for updates automatically.
 - Bundle an ERC20 `approve` and its consuming contract call in the same
   `mega moss execute --calls` transaction; the relay resets standalone
   approvals at the end of a transaction.
+- Never guess a protocol contract address when defining a call scope. Prefer
+  `megaeth-developer-skills` when it is installed. If it is unavailable, that
+  absence alone is not a blocker: retrieve the protocol's current official
+  deployment registry or address-book source, confirm the MegaETH network,
+  and cross-check the address with read-only on-chain calls when possible.
+  Ask the user only when no authoritative source can be verified.
 - Prefer `--json` for machine-readable inspection output and `--terse` only for
   compact tab-delimited output. On device-auth commands, both modes suppress
   the terminal QR; `--terse` is not a headless or chat-presentation mode.
@@ -381,8 +387,10 @@ For the full permission schema and examples, read
 [references/permissions.md](references/permissions.md).
 
 For protocol-specific contract addresses, calldata, and workflow recipes, use
-`megaeth-developer-skills`; use this skill for `mega moss` execution and
-delegated-key permission rules.
+`megaeth-developer-skills` when it is installed; use this skill for `mega moss`
+execution and delegated-key permission rules. When that optional skill is not
+installed, follow the authoritative-source and read-only verification fallback
+in the Safety Rules rather than stopping solely because the package is absent.
 
 ## Transfer Funds
 
