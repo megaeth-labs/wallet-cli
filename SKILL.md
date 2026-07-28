@@ -82,6 +82,12 @@ require another auth flow: keep the same process running and use its printed
 URL. Switch to device auth only when the same-machine callback cannot be
 completed.
 
+Run ordinary browser-opened loopback auth in the foreground. Do not background
+it or add fixed sleeps merely to wait for the browser callback. If a loopback
+URL must instead be copied into chat, keep the command in a persistent session
+that yields control while it remains alive, present the URL before continuing
+to wait, and never use a fixed sleep to guess when the URL is ready.
+
 For device auth in a text-capable chat, always use human output with none of
 `--json`, `--terse`, or `--qr-file`. Capture the complete terminal QR and
 present it once as preformatted text. This is the standard chat handoff.
@@ -89,6 +95,17 @@ present it once as preformatted text. This is the standard chat handoff.
 autonomously; use it only when the user or host explicitly requests an image
 file and a real attachment API has already been verified. File access and a
 local path are not attachment capability.
+
+The device handoff is a prerequisite for approval, not a completion summary.
+Do not run device auth as a blocking foreground tool call when its output will
+only be returned after the process exits. Start one persistent execution that
+yields control while the CLI keeps polling, inspect its output immediately, and
+wait for the complete static prompt based on output rather than elapsed time.
+Never use a fixed sleep. While authorization is still pending, copy the QR,
+clickable direct link, CLI-supplied user code, and expiry into an
+assistant-visible message. Only after sending that message may you resume
+waiting on the same process. A handoff left in tool output or presented after
+approval or command completion is not a successful device-auth handoff.
 
 Before starting device auth or presenting any device-auth QR or link, read
 [references/device-auth.md](references/device-auth.md) completely and follow

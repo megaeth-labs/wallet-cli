@@ -212,12 +212,19 @@ link-only fallback and do not claim that a QR was shown. `--json` or `--terse`
 may intentionally suppress the terminal QR for that fallback, but they must not
 be used when the task requires a visible QR.
 
-Run the command as a persistent live process and keep polling that same process
-until the request is approved, rejected, or expires. Raw or collapsed tool
-output and a local file path must not be assumed visible to the user. Never send
-the verification link to an external QR service. The advanced `--qr-file`
-option is available on device-auth `login`, `create-key`, and `revoke`; its
-output mode and cleanup rules are described above.
+The handoff must reach the user while authorization is still pending. Run the
+command as a persistent live process that yields initial output promptly; do
+not use a blocking tool call whose output arrives only after process exit.
+Inspect output immediately and wait for the complete static prompt based on
+output readiness, never with a fixed sleep. Send the QR, clickable direct link,
+CLI-supplied user code, and expiry in assistant-visible chat before resuming
+polling that same process. Raw or collapsed tool output, a background log, and a
+local file path must not be assumed visible to the user. A handoff first shown
+after approval or command completion is not successful. Never expose the
+backend device code or PKCE verifier, and never send the verification link to
+an external QR service. The advanced `--qr-file` option is available on
+device-auth `login`, `create-key`, and `revoke`; its output mode and cleanup
+rules are described above.
 
 When the wallet cannot approve a request, the CLI may include a short reason in
 the terminal error, such as an unavailable fee token or a browser-wallet account

@@ -11,6 +11,29 @@ backend-supplied `verificationUriComplete`, including in a chat shell or other
 non-TTY stream, and always provides the URL, user code, direct link, and expiry.
 `--json` and `--terse` omit the terminal QR.
 
+## Required execution order
+
+The user cannot approve device auth until the handoff is visible. Treat the
+handoff as a prerequisite, not a summary to provide after the command finishes:
+
+1. Start the command in one persistent execution session that yields control to
+   the agent while the process remains alive. A blocking foreground tool call is
+   unsuitable when its output is returned only after process exit.
+2. Inspect the session output immediately. Continue reading based on output
+   readiness until the complete static prompt contains the QR plus the URL,
+   user code, direct link, and expiry. Never use `sleep` or another fixed delay
+   to guess when the prompt is ready.
+3. While the CLI is still polling, send the complete handoff in an
+   assistant-visible message using the presentation rules below. Raw tool
+   output, a background log, or a local file path is not user-visible chat.
+4. Only after the user-visible message has been sent, resume waiting on that
+   same execution session for approval, rejection, or expiry.
+
+A URL or QR first presented after approval or command completion is too late
+and is not a successful device-auth handoff. The printable `Code:` field is the
+user code. Never expose the backend device code, PKCE verifier, or other private
+authorization material.
+
 ## Text chat uses the terminal QR
 
 For any text-capable chat, run device auth in human mode. Do not pass `--json`,
@@ -64,9 +87,11 @@ that limitation instead of treating a local PNG path as success.
 ## Keep the request alive
 
 Run the command in one persistent live execution session that streams stderr.
-Include every normal argument required by the command and keep polling the same
-session until approval, rejection, or expiry. Do not start another authorization
-merely because the handoff has been presented.
+Configure that session to return initial output promptly instead of blocking
+until process exit. Include every normal argument required by the command and
+keep polling the same session until approval, rejection, or expiry. Poll based
+on output or process state, never with a fixed sleep. Do not start another
+authorization merely because the handoff has been presented.
 
 Do not reuse old authorization URLs or edit their query parameters. If a
 request expires or is interrupted, start one fresh request and use only its new

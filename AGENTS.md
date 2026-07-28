@@ -165,10 +165,25 @@ for a link-only fallback, state that no QR was shown, and do not treat that as
 success when the task requires a visible QR.
 
 The agent must keep the command in one persistent live session until approval,
-rejection, or expiry. `--qr-file` output must be removed after a forced
-termination if it remains; the CLI removes it when authorization ends normally.
-Never reflow the captured Unicode QR, synthesize a replacement, or submit the
-verification link to an external QR service.
+rejection, or expiry. The device handoff must be visible before approval or
+command completion; a handoff left in tool output or presented afterward is not
+success. Do not use a blocking foreground tool call when its output is returned
+only after process exit. Start one persistent session that yields control while
+the CLI remains alive, inspect its output immediately, and wait for the complete
+prompt based on output rather than elapsed time. Never use a fixed sleep. While
+authorization is pending, send the QR, clickable direct link, CLI-supplied user
+code, and expiry in an assistant-visible message; only then resume polling the
+same session. Never expose the backend device code or PKCE verifier.
+
+Ordinary browser-opened loopback auth should run in the foreground without
+backgrounding or fixed sleeps. If a loopback URL must be copied into chat, use
+the same persistent-session ordering so the URL is visible before the agent
+continues waiting.
+
+`--qr-file` output must be removed after a forced termination if it remains;
+the CLI removes it when authorization ends normally. Never reflow the captured
+Unicode QR, synthesize a replacement, or submit the verification link to an
+external QR service.
 
 The loopback callback must never carry the delegated private key, bearer tokens,
 API keys, passkey material, or other transferable secrets. Login callbacks may

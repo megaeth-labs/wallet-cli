@@ -342,6 +342,10 @@ describe("installer scripts", () => {
     expect(codexPermissionsReference).toContain("Permission Requests");
     expect(claudePermissionsReference).toBe(codexPermissionsReference);
     expect(codexDeviceAuthReference).toContain("Device Authorization Handoff");
+    expect(codexDeviceAuthReference).toContain(
+      "While the CLI is still polling",
+    );
+    expect(codexDeviceAuthReference).toContain("Never use `sleep`");
     expect(claudeDeviceAuthReference).toBe(codexDeviceAuthReference);
   });
 
