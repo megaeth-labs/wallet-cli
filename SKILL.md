@@ -97,15 +97,22 @@ file and a real attachment API has already been verified. File access and a
 local path are not attachment capability.
 
 The device handoff is a prerequisite for approval, not a completion summary.
-Do not run device auth as a blocking foreground tool call when its output will
-only be returned after the process exits. Start one persistent execution that
-yields control while the CLI keeps polling, inspect its output immediately, and
-wait for the complete static prompt based on output rather than elapsed time.
-Never use a fixed sleep. While authorization is still pending, copy the QR,
+In text chat, never invoke `mega moss ... --auth-flow device` directly as a
+foreground shell/tool call. Even if that tool says it streams output, its raw
+transcript is not the required assistant-visible handoff, and it may not return
+control until authorization has already finished. Start the command
+asynchronously in one persistent execution instead. Use the execution tool's
+background/session facility when available; otherwise launch one background
+child with stdout and stderr redirected to a private temporary log.
+
+Inspect output immediately and wait for the `Waiting for approval...` marker,
+which terminates the complete static prompt. Use output-conditioned polling,
+not a blind fixed sleep. The readiness call must return control while the same
+CLI process remains alive. While authorization is still pending, copy the QR,
 clickable direct link, CLI-supplied user code, and expiry into an
-assistant-visible message. Only after sending that message may you resume
-waiting on the same process. A handoff left in tool output or presented after
-approval or command completion is not a successful device-auth handoff.
+assistant-visible message. Only after sending that message may you make another
+tool call to wait for completion. A handoff left in tool output or presented
+after approval or command completion is not a successful device-auth handoff.
 
 Before starting device auth or presenting any device-auth QR or link, read
 [references/device-auth.md](references/device-auth.md) completely and follow

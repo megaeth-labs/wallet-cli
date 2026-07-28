@@ -167,13 +167,16 @@ success when the task requires a visible QR.
 The agent must keep the command in one persistent live session until approval,
 rejection, or expiry. The device handoff must be visible before approval or
 command completion; a handoff left in tool output or presented afterward is not
-success. Do not use a blocking foreground tool call when its output is returned
-only after process exit. Start one persistent session that yields control while
-the CLI remains alive, inspect its output immediately, and wait for the complete
-prompt based on output rather than elapsed time. Never use a fixed sleep. While
-authorization is pending, send the QR, clickable direct link, CLI-supplied user
-code, and expiry in an assistant-visible message; only then resume polling the
-same session. Never expose the backend device code or PKCE verifier.
+success. In text chat, never invoke `mega moss ... --auth-flow device` directly
+as a foreground shell/tool call, even if the tool claims to stream output.
+Start it asynchronously with the tool's background/session facility, or as one
+background child whose output is captured in a private temporary log. Inspect
+output immediately and use `Waiting for approval...` as the complete-prompt
+marker. Poll on that marker and child state instead of using a blind fixed
+sleep. Return control while the same CLI process remains alive, send the QR,
+clickable direct link, CLI-supplied user code, and expiry in an
+assistant-visible message, and only then make another tool call to wait for
+completion. Never expose the backend device code or PKCE verifier.
 
 Ordinary browser-opened loopback auth should run in the foreground without
 backgrounding or fixed sleeps. If a loopback URL must be copied into chat, use

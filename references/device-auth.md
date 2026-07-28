@@ -16,13 +16,18 @@ non-TTY stream, and always provides the URL, user code, direct link, and expiry.
 The user cannot approve device auth until the handoff is visible. Treat the
 handoff as a prerequisite, not a summary to provide after the command finishes:
 
-1. Start the command in one persistent execution session that yields control to
-   the agent while the process remains alive. A blocking foreground tool call is
-   unsuitable when its output is returned only after process exit.
+1. In text chat, never invoke `mega moss ... --auth-flow device` directly as a
+   foreground shell/tool call. Start it asynchronously in one persistent
+   execution session that yields control while the process remains alive. Use
+   the tool's background/session facility when available; otherwise launch one
+   background child with stdout and stderr redirected to a private temporary
+   log.
 2. Inspect the session output immediately. Continue reading based on output
-   readiness until the complete static prompt contains the QR plus the URL,
-   user code, direct link, and expiry. Never use `sleep` or another fixed delay
-   to guess when the prompt is ready.
+   readiness until `Waiting for approval...` marks the end of a complete static
+   prompt containing the QR plus the URL, user code, direct link, and expiry.
+   Never use one blind fixed delay to guess when the prompt is ready. A short
+   delay inside a bounded loop is acceptable only when every iteration checks
+   the output marker and whether the child is still alive.
 3. While the CLI is still polling, send the complete handoff in an
    assistant-visible message using the presentation rules below. Raw tool
    output, a background log, or a local file path is not user-visible chat.
@@ -33,6 +38,24 @@ A URL or QR first presented after approval or command completion is too late
 and is not a successful device-auth handoff. The printable `Code:` field is the
 user code. Never expose the backend device code, PKCE verifier, or other private
 authorization material.
+
+If the execution tool has no persistent-session mode, the equivalent portable
+shell sequence is:
+
+1. Create a private temporary directory and mode-`0600` output/status files.
+2. Launch the complete `mega moss ... --auth-flow device` command once as a
+   background child with both output streams redirected to the output file.
+3. In that same tool call, use a bounded condition loop that returns as soon as
+   the output contains `Waiting for approval...`, or fails if the child exits
+   first. Do not wait a fixed number of seconds and then read the file once.
+4. Read only the completed static prompt, return control to the agent, and send
+   it in assistant-visible chat.
+5. In a later tool call, wait on the recorded child/status until authorization
+   ends, then remove the temporary files.
+
+The launch/readiness tool call must finish before the authorization process.
+The assistant message must occur between that readiness return and the later
+completion wait.
 
 ## Text chat uses the terminal QR
 
@@ -90,7 +113,7 @@ Run the command in one persistent live execution session that streams stderr.
 Configure that session to return initial output promptly instead of blocking
 until process exit. Include every normal argument required by the command and
 keep polling the same session until approval, rejection, or expiry. Poll based
-on output or process state, never with a fixed sleep. Do not start another
+on output or process state, never with a blind fixed sleep. Do not start another
 authorization merely because the handoff has been presented.
 
 Do not reuse old authorization URLs or edit their query parameters. If a

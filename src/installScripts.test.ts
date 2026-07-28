@@ -345,7 +345,12 @@ describe("installer scripts", () => {
     expect(codexDeviceAuthReference).toContain(
       "While the CLI is still polling",
     );
-    expect(codexDeviceAuthReference).toContain("Never use `sleep`");
+    expect(codexDeviceAuthReference).toContain(
+      "never invoke `mega moss ... --auth-flow device` directly",
+    );
+    expect(codexDeviceAuthReference).toContain(
+      "The assistant message must occur between",
+    );
     expect(claudeDeviceAuthReference).toBe(codexDeviceAuthReference);
   });
 

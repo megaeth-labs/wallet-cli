@@ -213,16 +213,19 @@ may intentionally suppress the terminal QR for that fallback, but they must not
 be used when the task requires a visible QR.
 
 The handoff must reach the user while authorization is still pending. Run the
-command as a persistent live process that yields initial output promptly; do
-not use a blocking tool call whose output arrives only after process exit.
-Inspect output immediately and wait for the complete static prompt based on
-output readiness, never with a fixed sleep. Send the QR, clickable direct link,
-CLI-supplied user code, and expiry in assistant-visible chat before resuming
-polling that same process. Raw or collapsed tool output, a background log, and a
-local file path must not be assumed visible to the user. A handoff first shown
-after approval or command completion is not successful. Never expose the
-backend device code or PKCE verifier, and never send the verification link to
-an external QR service. The advanced `--qr-file` option is available on
+command as a persistent live process that yields initial output promptly. In
+text chat, never invoke the device-auth CLI directly as a foreground tool call,
+even when that tool claims to stream output. Use its background/session mode,
+or one background child writing to a private temporary log. Inspect output
+immediately and use `Waiting for approval...` as the complete-prompt marker;
+poll on that marker and child state instead of using a blind fixed sleep. Return
+control while the process is still alive, send the QR, clickable direct link,
+CLI-supplied user code, and expiry in assistant-visible chat, and only then wait
+for completion in another tool call. Raw or collapsed tool output, a background
+log, and a local file path must not be assumed visible to the user. A handoff
+first shown after approval or command completion is not successful. Never
+expose the backend device code or PKCE verifier, and never send the verification
+link to an external QR service. The advanced `--qr-file` option is available on
 device-auth `login`, `create-key`, and `revoke`; its output mode and cleanup
 rules are described above.
 
