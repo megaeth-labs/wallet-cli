@@ -133,9 +133,12 @@ not a blind fixed sleep. The readiness call must return control while the same
 CLI process remains alive. While authorization is still pending, copy the QR,
 clickable direct link, CLI-supplied user code, and expiry into an
 assistant-visible message. Only after sending that message may you make another
-tool call to wait for the completion/status file. A handoff left in tool output
-or presented after approval or command completion is not a successful
-device-auth handoff.
+tool call to wait for completion. Resume through the same native task/session
+facility and treat its completion status as authoritative. Do not start a new
+foreground shell loop that uses `kill -0`, guessed `grep` patterns, or sleeps to
+watch the native background task; that can stall after the task has already
+finished. A handoff left in tool output or presented after approval or command
+completion is not a successful device-auth handoff.
 
 Before starting device auth or presenting any device-auth QR or link, read
 [references/device-auth.md](references/device-auth.md) completely and follow

@@ -37,8 +37,12 @@ handoff as a prerequisite, not a summary to provide after the command finishes:
 4. While the CLI is still polling, send the complete handoff in an
    assistant-visible message using the presentation rules below. Raw tool
    output, a background log, or a local file path is not user-visible chat.
-5. Only after the user-visible message has been sent, resume waiting on that
-   same execution session for approval, rejection, or expiry.
+5. Only after the user-visible message has been sent, resume waiting through
+   that same native task/session facility for approval, rejection, or expiry.
+   Use its completion event or exit status as authoritative. Do not start a new
+   foreground shell loop using `kill -0`, guessed `grep` patterns, or sleeps to
+   watch a native background task; such a loop can stall after the task has
+   already finished.
 
 A URL or QR first presented after approval or command completion is too late
 and is not a successful device-auth handoff. The printable `Code:` field is the
