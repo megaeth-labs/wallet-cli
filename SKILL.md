@@ -110,11 +110,13 @@ control until authorization has already finished. Start the command
 asynchronously in one persistent execution instead. The asynchronous boundary
 must be the execution tool call itself whenever the tool has a native
 background/session facility. For example, set Claude Code's Bash
-`run_in_background` option to `true` and read the returned task with its output
-tool; in Codex, let the execution call yield a live session ID and keep polling
-that same session. Do not put `setsid`, `nohup`, `disown`, or a trailing shell
-`&` inside an otherwise foreground tool call: some hosts keep tracking its
-descendants and will not return control, which deadlocks the user handoff.
+`run_in_background` option to `true`, call `TaskOutput` with `block: false` to
+read the prompt without waiting for authorization, then call `TaskOutput` with
+`block: true` on the same task only after the handoff is visible. In Codex, let
+the execution call yield a live session ID and keep polling that same session.
+Do not put `setsid`, `nohup`, `disown`, or a trailing shell `&` inside an
+otherwise foreground tool call: some hosts keep tracking its descendants and
+will not return control, which deadlocks the user handoff.
 
 Only when no native background/session facility exists, and the tool is known
 to return while a child stays alive, use one background supervisor with stdout
@@ -137,8 +139,10 @@ tool call to wait for completion. Resume through the same native task/session
 facility and treat its completion status as authoritative. Do not start a new
 foreground shell loop that uses `kill -0`, guessed `grep` patterns, or sleeps to
 watch the native background task; that can stall after the task has already
-finished. A handoff left in tool output or presented after approval or command
-completion is not a successful device-auth handoff.
+finished. Never wait for `Waiting for approval...` to disappear from captured
+output; the CLI output is append-only, so that line remains after completion. A
+handoff left in tool output or presented after approval or command completion
+is not a successful device-auth handoff.
 
 Before starting device auth or presenting any device-auth QR or link, read
 [references/device-auth.md](references/device-auth.md) completely and follow

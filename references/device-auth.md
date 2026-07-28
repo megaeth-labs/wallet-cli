@@ -42,7 +42,9 @@ handoff as a prerequisite, not a summary to provide after the command finishes:
    Use its completion event or exit status as authoritative. Do not start a new
    foreground shell loop using `kill -0`, guessed `grep` patterns, or sleeps to
    watch a native background task; such a loop can stall after the task has
-   already finished.
+   already finished. Never wait for `Waiting for approval...` to disappear from
+   captured output; the CLI output is append-only and retains that line after
+   completion.
 
 A URL or QR first presented after approval or command completion is too late
 and is not a successful device-auth handoff. The printable `Code:` field is the
@@ -51,8 +53,10 @@ authorization material.
 
 Use the native mechanism exposed by the agent's execution environment:
 
-- In Claude Code, invoke the Bash tool with `run_in_background: true`, then use
-  its task-output facility to read the prompt and later wait for completion.
+- In Claude Code, invoke the Bash tool with `run_in_background: true`, call
+  `TaskOutput` with `block: false` to read the prompt without waiting for
+  authorization, then call `TaskOutput` with `block: true` on the same task ID
+  after the handoff is visible.
 - In Codex, configure the execution call to yield promptly, retain the returned
   live session ID, and poll that same session for prompt and completion output.
 - In another environment, use its equivalent native background task or
