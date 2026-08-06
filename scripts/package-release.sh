@@ -67,12 +67,11 @@ if [ -z "$version" ]; then
   version="v$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).version)" "$repo_root/package.json")"
 fi
 
-case "$version" in
-  */*|"")
-    echo "invalid release version: $version" >&2
-    exit 2
-    ;;
-esac
+if [ "$dry_run" -eq 1 ]; then
+  node "$repo_root/scripts/verify-release-version.mjs" --tag-only "$version"
+else
+  node "$repo_root/scripts/verify-release-version.mjs" "$version"
+fi
 
 release_name="$asset_prefix-$version"
 archive_name="$release_name.tar.gz"

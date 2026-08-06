@@ -165,6 +165,28 @@ describe("installer scripts", () => {
     );
   });
 
+  it("rejects a mismatched non-dry release before writing artifacts", async () => {
+    const dir = await tempDir();
+    const archivePath = join(dir, "artifacts", "mega-wallet-cli-v9.9.9.tar.gz");
+
+    await expect(
+      execFileAsync("bash", [
+        "scripts/package-release.sh",
+        "--skip-build",
+        "--version",
+        "v9.9.9",
+        "--out-dir",
+        join(dir, "artifacts"),
+      ]),
+    ).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining(
+        "release tag v9.9.9 requires embedded version 9.9.9",
+      ),
+    });
+    await expect(readFile(archivePath)).rejects.toThrow();
+  });
+
   it("smoke-checks installs before pruning stale releases", async () => {
     const sourceInstaller = await readFile("scripts/install.sh", "utf8");
     const releaseInstaller = await readFile(

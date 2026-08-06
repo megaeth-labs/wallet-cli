@@ -31,6 +31,10 @@ installs smoke-check the new CLI before pruning stale release directories.
 Release installs also check for CLI updates before launching, with the check
 throttled to avoid a network request on every command.
 
+Release tags use strict `vX.Y.Z` versions. The release packager verifies that
+the tag matches both the package version and the version reported by
+`mega moss --version` before producing publishable artifacts.
+
 Install a specific release:
 
 ```bash
