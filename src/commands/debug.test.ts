@@ -155,6 +155,32 @@ describe("wallet debug", () => {
     );
   });
 
+  it("keeps JSON debug failures informative when a profile has no delegated keys", async () => {
+    const env = await tempEnv();
+    const stdout = memoryOutput();
+    await writeWalletProfile(
+      {
+        ...makeProfile(),
+        activeKeyId: undefined,
+        keys: [],
+      },
+      env,
+    );
+
+    await expect(
+      runWalletDebug(
+        { json: true, network: "mainnet", skipChain: true },
+        {
+          env,
+          stdout,
+        },
+      ),
+    ).rejects.toThrow(
+      "wallet profile has no delegated keys; run mega moss create-key",
+    );
+    expect(stdout.text).toBe("");
+  });
+
   it("registers debug into the wallet command registry", async () => {
     const env = await tempEnv();
     const profile = makeProfile();
