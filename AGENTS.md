@@ -91,11 +91,10 @@ The release install path is repo-owned and deterministic:
   testing; wallet profiles are removed only when `--config` is passed.
 - Release tags must use strict `vX.Y.Z` format and match both `package.json`
   and `src/version.ts`. The tag-triggered release workflow verifies that match,
-  publishes the checksum-protected assets, and then dispatches the exact tag,
-  source commit, and release ID to the `megaeth-labs/skills` synchronization
-  workflow. Cross-repository dispatch uses a repository-scoped GitHub App;
-  skill updates must arrive as reviewable pull requests rather than direct
-  writes to the skills repository's protected `main` branch.
+  then publishes checksum-protected assets. The `megaeth-labs/skills`
+  repository independently polls stable wallet-cli releases and opens or
+  updates a reviewable synchronization pull request only when the generated
+  skill files differ from its protected `main` branch.
 - `pnpm install:local -- --dry-run`, `pnpm install:release -- --dry-run
 --version v0.1.0`, `pnpm install:skill -- --dry-run`, `pnpm package:release
 -- --dry-run --version v0.1.0`, and `pnpm uninstall:local -- --dry-run`
